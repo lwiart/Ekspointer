@@ -221,6 +221,8 @@ impl SettingsView {
                 let v = settings::slider_value(track, x, 15, 60) as u32 * 10;
                 UiCommand::SetSpotlightSize(v)
             }
+            // Par pas de 5 %.
+            Row::SpotlightDim => UiCommand::SetSpotlightDim(settings::slider_value(track, x, 4, 19) as u8 * 5),
             _ => return None,
         }))
     }
@@ -294,7 +296,7 @@ impl SettingsView {
                         base_scale: self.panel.scale,
                     });
                 } else if self.tab == Tab::Settings {
-                    if let Some(row @ (Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize)) = settings::hit(self.scroll, p) {
+                    if let Some(row @ (Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize | Row::SpotlightDim)) = settings::hit(self.scroll, p) {
                         self.dragging = Some(row);
                         out.extend(self.slider_command(row, p.x));
                     }
@@ -390,7 +392,7 @@ impl SettingsView {
                     }
                 }
             }
-            Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize | Row::Header(_) => {}
+            Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize | Row::SpotlightDim | Row::Header(_) => {}
         }
     }
 
@@ -633,6 +635,10 @@ fn draw_row(
         Row::SpotlightSize => {
             let v = app.cfg.spotlight_size as i32;
             draw_slider(p, r, v, 150, 600, &format!("{v} px"));
+        }
+        Row::SpotlightDim => {
+            let v = app.cfg.spotlight_dim as i32;
+            draw_slider(p, r, v, 20, 95, &format!("{v} %"));
         }
         Row::Width => {
             let c = width_rect(r);

@@ -34,6 +34,7 @@ pub enum Row {
     HaloSize,
     HaloFollowsColor,
     SpotlightSize,
+    SpotlightDim,
     Binding(Action),
     ResetBindings,
     Autostart,
@@ -51,6 +52,7 @@ impl Row {
             Row::HaloSize => "Taille du halo",
             Row::HaloFollowsColor => "Halo de la couleur du dessin",
             Row::SpotlightSize => "Taille du projecteur",
+            Row::SpotlightDim => "Assombrissement",
             Row::Binding(action) => action.label(),
             Row::ResetBindings => "Rétablir les raccourcis par défaut",
             Row::Autostart => "Lancer au démarrage de Windows",
@@ -75,6 +77,7 @@ impl Row {
             Row::HaloSize => "Halo size",
             Row::HaloFollowsColor => "Halo uses the drawing color",
             Row::SpotlightSize => "Spotlight size",
+            Row::SpotlightDim => "Spotlight dimming",
             Row::Binding(action) => action.label_in(lang),
             Row::ResetBindings => "Restore default shortcuts",
             Row::Autostart => "Start with Windows",
@@ -100,7 +103,7 @@ pub fn row_icon(row: Row) -> Option<Item> {
     Some(match row {
         Row::Width => Item::Width,
         Row::HaloSize | Row::HaloFollowsColor => Item::Halo,
-        Row::SpotlightSize => Item::Spotlight,
+        Row::SpotlightSize | Row::SpotlightDim => Item::Spotlight,
         Row::Binding(action) => match action {
             Action::ClearAll => Item::Clear,
             Action::ToggleHalo => Item::Halo,
@@ -152,6 +155,7 @@ pub fn rows() -> Vec<Row> {
         Row::HaloSize,
         Row::HaloFollowsColor,
         Row::SpotlightSize,
+        Row::SpotlightDim,
         Row::Header("Raccourcis"),
     ];
     rows.extend(Action::all().into_iter().map(Row::Binding));
@@ -552,5 +556,20 @@ mod icon_tests {
         let i = icon_rect(r);
         assert_eq!((i.x, i.w, i.h), (20.0, 20.0, 20.0));
         assert_eq!(i.y + i.h / 2.0, r.y + r.h / 2.0);
+    }
+}
+
+#[cfg(test)]
+mod spotlight_dim_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_dimming_follows_the_spotlight_size() {
+        let r = rows();
+        let pos = |row: Row| r.iter().position(|x| *x == row).unwrap();
+        assert_eq!(pos(Row::SpotlightDim), pos(Row::SpotlightSize) + 1);
+        assert_eq!(Row::SpotlightDim.label(), "Assombrissement");
+        assert_eq!(Row::SpotlightDim.label_in(Lang::En), "Spotlight dimming");
+        assert_eq!(row_icon(Row::SpotlightDim), Some(Item::Spotlight));
     }
 }

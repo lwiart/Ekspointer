@@ -381,3 +381,8 @@ But : passer du pointeur au dessin sans aller dans la barre d'outils.
 ## 15. Évolutions de la version 0.3.8
 
 - **Icônes dans les réglages** : chaque réglage et chaque raccourci qui se rapporte à un bouton de la barre d'outils est précédé de l'icône de ce bouton (halo, projecteur, épaisseur, outils, onde, traînée, épingle, effacer, réglages, aide ; Échap porte l'icône du curseur). Les raccourcis de couleur montrent la pastille de leur couleur. Les sections Dessin, Pointeur et Raccourcis réservent la place de l'icône sur toutes leurs lignes pour garder les libellés alignés ; la section Général n'a pas d'icône.
+
+## 16. Évolutions de la version 0.4.0
+
+- **Assombrissement du projecteur réglable** : nouveau réglage « Assombrissement », précédé de l'icône du projecteur, dans la section Pointeur, sous la taille (`spotlight_dim`, en pour cent, de 20 à 95 par pas de 5). Par défaut 70 % : le reste de l'écran garde 30 % de sa luminosité (60 % d'assombrissement, non réglable, jusqu'à la 0.3.9). Un fichier de réglages plus ancien, sans ce champ, prend 70 %.
+- À partir de cette version, les numéros suivent le versionnage sémantique : une nouvelle fonction augmente le numéro mineur, une correction le dernier numéro.

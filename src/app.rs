@@ -26,6 +26,8 @@ pub enum UiCommand {
     SetHaloSize(u32),
     SetHaloFollowsColor(bool),
     SetSpotlightSize(u32),
+    /// Assombrissement autour du projecteur, en pour cent.
+    SetSpotlightDim(u8),
     SetBinding(Action, Shortcut),
     ResetBindings,
     SetHideFromCapture(bool),
@@ -282,6 +284,13 @@ impl App {
                     return Vec::new();
                 }
                 self.cfg.spotlight_size = s.clamp(150, 600);
+                saved
+            }
+            UiCommand::SetSpotlightDim(d) => {
+                if d.clamp(20, 95) == self.cfg.spotlight_dim {
+                    return Vec::new();
+                }
+                self.cfg.spotlight_dim = d.clamp(20, 95);
                 saved
             }
             UiCommand::SetHaloFollowsColor(on) => {
@@ -670,5 +679,23 @@ mod spotlight_tests {
         assert_eq!(a.cfg.spotlight_size, 600);
         a.command(UiCommand::SetSpotlightSize(1), 0);
         assert_eq!(a.cfg.spotlight_size, 150);
+    }
+}
+
+#[cfg(test)]
+mod spotlight_dim_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_dimming_defaults_to_70_percent_and_is_clamped() {
+        let mut a = App::new(Config::default());
+        assert_eq!(a.cfg.spotlight_dim, 70);
+        assert!(a.command(UiCommand::SetSpotlightDim(70), 0).is_empty());
+        assert!(a.command(UiCommand::SetSpotlightDim(50), 0).contains(&Effect::ConfigChanged));
+        assert_eq!(a.cfg.spotlight_dim, 50);
+        a.command(UiCommand::SetSpotlightDim(100), 0);
+        assert_eq!(a.cfg.spotlight_dim, 95);
+        a.command(UiCommand::SetSpotlightDim(0), 0);
+        assert_eq!(a.cfg.spotlight_dim, 20);
     }
 }

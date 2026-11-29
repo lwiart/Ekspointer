@@ -14,8 +14,6 @@ pub const TRAIL_MS: u64 = 700;
 
 /// Durée de l'allumage et de l'extinction du projecteur.
 pub const SPOT_FADE_MS: u64 = 180;
-/// Opacité du voile sombre autour du disque du projecteur.
-pub const SPOT_DIM: f32 = 0.6;
 /// Couleur du voile : noir pur. Une couleur, même sombre, teinterait et éclaircirait un écran sombre.
 pub const SPOT_VEIL: Rgba = Rgba::hex(0x000000);
 

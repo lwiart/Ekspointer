@@ -36,6 +36,8 @@ pub struct Config {
     pub halo_follows_color: bool,
     /// Diamètre du disque du projecteur en pixels logiques (150 à 600).
     pub spotlight_size: u32,
+    /// Assombrissement de l'écran autour du disque, en pour cent (20 à 95).
+    pub spotlight_dim: u8,
     pub ripple_on: bool,
     pub trail_on: bool,
     pub pinned: bool,
@@ -60,6 +62,7 @@ impl Default for Config {
             halo_size: 64,
             halo_follows_color: true,
             spotlight_size: 300,
+            spotlight_dim: 70,
             ripple_on: true,
             trail_on: false,
             pinned: false,
@@ -79,6 +82,7 @@ impl Config {
         self.color = self.color.min(crate::geom::PALETTE.len() as u8 - 1);
         self.halo_size = self.halo_size.clamp(40, 120);
         self.spotlight_size = self.spotlight_size.clamp(150, 600);
+        self.spotlight_dim = self.spotlight_dim.clamp(20, 95);
     }
 }
 
@@ -124,6 +128,9 @@ fn lenient(value: &serde_json::Value) -> Option<Config> {
     }
     if let Some(n) = number("spotlight_size", 100_000.0) {
         c.spotlight_size = n as u32;
+    }
+    if let Some(n) = number("spotlight_dim", 255.0) {
+        c.spotlight_dim = n as u8;
     }
     if let Some(language) = obj.get("language").and_then(|v| serde_json::from_value(v.clone()).ok()) {
         c.language = language;
@@ -485,6 +492,26 @@ mod spotlight_tests {
         assert_eq!(load(&p).0.spotlight_size, 150);
         std::fs::write(&p, r#"{"hold_seconds":2}"#).unwrap();
         assert_eq!(load(&p).0.spotlight_size, 300);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod spotlight_dim_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_dimming_loads_and_is_clamped() {
+        let dir = std::env::temp_dir().join(format!("ekspointer-dim-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+        // Un fichier d'une version précédente n'a pas ce réglage : 70 % par défaut.
+        std::fs::write(&p, r#"{"spotlight_size":420}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_dim, 70);
+        std::fs::write(&p, r#"{"spotlight_dim":45}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_dim, 45);
+        std::fs::write(&p, r#"{"spotlight_dim":500}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_dim, 95);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
