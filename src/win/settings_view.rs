@@ -54,6 +54,22 @@ pub struct SettingsView {
     conflict: Option<(Action, String, u64)>,
     autostart: bool,
     pub dirty: bool,
+    /// Les animations sont permises par Windows.
+    pub animate: bool,
+    /// Changement de taille en cours, et facteur de taille actuel du panneau.
+    resize: Option<Resize>,
+    factor: f32,
+}
+
+/// Changement de taille animé du panneau : réduction quand on le saisit, retour quand on le relâche.
+struct Resize {
+    from: f32,
+    to: f32,
+    start: u64,
+    grab: (i32, i32),
+    base_scale: f32,
+    /// Curseur figé au moment du lâcher ; `None` pendant le déplacement, où le panneau le suit.
+    anchor: Option<(i32, i32)>,
 }
 
 /// Déplacement du panneau par son en-tête : il est réduit de moitié le temps du déplacement.
@@ -103,6 +119,9 @@ impl SettingsView {
             conflict: None,
             autostart: false,
             dirty: true,
+            animate: true,
+            resize: None,
+            factor: 1.0,
         })
     }
 
@@ -126,6 +145,8 @@ impl SettingsView {
         self.hover_header = None;
         self.dragging = None;
         self.moving = None;
+        self.resize = None;
+        self.factor = 1.0;
         self.dirty = true;
         if let Some(now) = appear {
             self.panel.start_appear(now);
@@ -140,6 +161,31 @@ impl SettingsView {
         self.capturing = None;
         self.conflict = None;
         self.moving = None;
+        self.resize = None;
+        self.factor = 1.0;
+    }
+
+    /// Vrai tant que le panneau change de taille.
+    pub fn animating(&self) -> bool {
+        self.resize.is_some()
+    }
+
+    /// Avance le changement de taille du panneau : le redimensionne et le replace pour que
+    /// le point saisi reste sous le curseur.
+    fn apply_resize(&mut self, gfx: &Gfx, now: u64) {
+        let Some(r) = &self.resize else {
+            return;
+        };
+        let elapsed = now.saturating_sub(r.start);
+        let factor = toolbar::drag_factor(r.from, r.to, elapsed);
+        let pos = toolbar::drag_origin(r.anchor.unwrap_or_else(cursor), r.grab, factor);
+        let scale = r.base_scale * factor;
+        if toolbar::drag_settled(r.from, r.to, elapsed) {
+            self.resize = None;
+        }
+        self.factor = factor;
+        self.dirty = true;
+        let _ = self.panel.place(gfx, pos, (PANEL_W, PANEL_H), theme::R_PANEL, scale);
     }
 
     pub fn set_autostart(&mut self, on: bool) {
@@ -170,12 +216,17 @@ impl SettingsView {
         Some(SettingsAction::Command(match row {
             Row::HoldSeconds => UiCommand::SetHoldSeconds(settings::slider_value(track, x, 1, 15) as u8),
             Row::HaloSize => UiCommand::SetHaloSize(settings::slider_value(track, x, 40, 120) as u32),
+            Row::SpotlightSize => {
+                // Par pas de 10 px : la course du curseur est courte pour 450 valeurs.
+                let v = settings::slider_value(track, x, 15, 60) as u32 * 10;
+                UiCommand::SetSpotlightSize(v)
+            }
             _ => return None,
         }))
     }
 
     /// Traite un événement de souris du panneau.
-    pub fn on_event(&mut self, gfx: &Gfx, ev: PanelEvent, app: &App) -> Vec<SettingsAction> {
+    pub fn on_event(&mut self, gfx: &Gfx, ev: PanelEvent, app: &App, now: u64) -> Vec<SettingsAction> {
         let mut out = Vec::new();
         self.dirty = true;
         match ev {
@@ -193,21 +244,31 @@ impl SettingsView {
             PanelEvent::Cancel => {
                 self.dragging = None;
                 if let Some(m) = self.moving.take() {
-                    self.end_move(gfx, m);
+                    self.end_move(gfx, m, now);
                 }
             }
             PanelEvent::Move(p) => {
                 let p = self.panel.to_dip(p);
                 if let Some(m) = &mut self.moving {
-                    // Déplacement du panneau par son en-tête, à demi-taille sous le curseur.
+                    // Déplacement du panneau par son en-tête : il se réduit de moitié sous le curseur.
                     let c = cursor();
-                    let pos = toolbar::drag_origin(c, m.grab, toolbar::DRAG_SHRINK);
-                    if m.moved {
-                        self.panel.move_to(pos);
-                    } else if (c.0 - m.start.0).abs() + (c.1 - m.start.1).abs() > 4 {
+                    if !m.moved && (c.0 - m.start.0).abs() + (c.1 - m.start.1).abs() > 4 {
                         m.moved = true;
-                        let scale = m.base_scale * toolbar::DRAG_SHRINK;
-                        let _ = self.panel.place(gfx, pos, (PANEL_W, PANEL_H), theme::R_PANEL, scale);
+                        let from = if self.animate { self.factor } else { toolbar::DRAG_SHRINK };
+                        self.resize = Some(Resize {
+                            from,
+                            to: toolbar::DRAG_SHRINK,
+                            start: now,
+                            grab: m.grab,
+                            base_scale: m.base_scale,
+                            anchor: None,
+                        });
+                    }
+                    let (moved, grab) = (m.moved, m.grab);
+                    if self.resize.is_some() {
+                        self.apply_resize(gfx, now);
+                    } else if moved {
+                        self.panel.move_to(toolbar::drag_origin(c, grab, self.factor));
                     }
                 } else if let Some(row) = self.dragging {
                     out.extend(self.slider_command(row, p.x));
@@ -218,6 +279,11 @@ impl SettingsView {
                 }
             }
             PanelEvent::Down(p) => {
+                // Un retour à la taille normale encore en cours se termine d'un coup.
+                if let Some(r) = &mut self.resize {
+                    r.from = r.to;
+                    self.apply_resize(gfx, now);
+                }
                 let p = self.panel.to_dip(p);
                 if settings::header_hit(p) == Some(HeaderPart::Drag) {
                     let c = cursor();
@@ -228,7 +294,7 @@ impl SettingsView {
                         base_scale: self.panel.scale,
                     });
                 } else if self.tab == Tab::Settings {
-                    if let Some(row @ (Row::HoldSeconds | Row::HaloSize)) = settings::hit(self.scroll, p) {
+                    if let Some(row @ (Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize)) = settings::hit(self.scroll, p) {
                         self.dragging = Some(row);
                         out.extend(self.slider_command(row, p.x));
                     }
@@ -237,7 +303,7 @@ impl SettingsView {
             PanelEvent::Up(p) => {
                 let p = self.panel.to_dip(p);
                 if let Some(m) = self.moving.take() {
-                    self.end_move(gfx, m);
+                    self.end_move(gfx, m, now);
                     return out;
                 }
                 if self.dragging.take().is_some() {
@@ -269,11 +335,12 @@ impl SettingsView {
     }
 
     /// Fin d'un déplacement : le panneau reprend sa taille, le point saisi sous le curseur.
-    fn end_move(&mut self, gfx: &Gfx, m: Move) {
+    fn end_move(&mut self, gfx: &Gfx, m: Move, now: u64) {
         if m.moved {
-            let pos = toolbar::drag_origin(cursor(), m.grab, 1.0);
-            let _ = self.panel.place(gfx, pos, (PANEL_W, PANEL_H), theme::R_PANEL, m.base_scale);
-            self.dirty = true;
+            let from = if self.animate { self.factor } else { 1.0 };
+            self.resize =
+                Some(Resize { from, to: 1.0, start: now, grab: m.grab, base_scale: m.base_scale, anchor: Some(cursor()) });
+            self.apply_resize(gfx, now);
         }
     }
 
@@ -323,11 +390,14 @@ impl SettingsView {
                     }
                 }
             }
-            Row::HoldSeconds | Row::HaloSize | Row::Header(_) => {}
+            Row::HoldSeconds | Row::HaloSize | Row::SpotlightSize | Row::Header(_) => {}
         }
     }
 
     pub fn draw(&mut self, gfx: &Gfx, app: &App, now: u64) -> Result<()> {
+        if self.visible() {
+            self.apply_resize(gfx, now);
+        }
         if !self.visible() || (!self.dirty && !self.panel.appearing(now)) {
             return Ok(());
         }
@@ -545,6 +615,10 @@ fn draw_row(
         Row::HaloSize => {
             let v = app.cfg.halo_size as i32;
             draw_slider(p, r, v, 40, 120, &format!("{v} px"));
+        }
+        Row::SpotlightSize => {
+            let v = app.cfg.spotlight_size as i32;
+            draw_slider(p, r, v, 150, 600, &format!("{v} px"));
         }
         Row::Width => {
             let c = width_rect(r);

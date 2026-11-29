@@ -235,9 +235,11 @@ impl Shell {
                 }
                 Effect::FilterChanged => {
                     let draw = self.app.draw_mode;
+                    let spotlight = self.app.pointer.spotlight.on();
                     let bindings = self.app.cfg.bindings.clone();
                     input::with_filter(|f| {
                         f.set_draw_mode(draw);
+                        f.set_spotlight(spotlight);
                         f.set_bindings(bindings);
                     });
                 }
@@ -402,6 +404,7 @@ impl Shell {
             Msg::SystemSettingsChanged => {
                 self.animate = animations_enabled();
                 self.ui.set_animate(self.animate);
+                self.settings.animate = self.animate;
             }
             Msg::Input(ev @ (InputEvent::Captured(_) | InputEvent::CaptureCancelled)) => self.capture_result(ev, now),
             Msg::Input(ev) => {
@@ -435,7 +438,7 @@ impl Shell {
                 self.ui.raise();
             }
             Msg::Panel(PanelId::Settings, ev) => {
-                let actions = self.settings.on_event(&self.gfx, ev, &self.app);
+                let actions = self.settings.on_event(&self.gfx, ev, &self.app, now);
                 self.settings_actions(actions, now);
             }
             Msg::Timer(TIMER_CONFLICT) => self.settings.expire(now),
@@ -544,6 +547,7 @@ impl Shell {
         match SettingsView::new(&self.gfx) {
             Ok(settings) => {
                 self.settings = settings;
+                self.settings.animate = self.animate;
                 input::with_filter(|f| f.set_capturing(false));
                 if settings_open {
                     self.open_settings(Tab::Settings);
@@ -711,7 +715,8 @@ fn run(args: Args) -> Result<()> {
 
     let animate = animations_enabled();
     let ui = Ui::new(&gfx, &app, &overlays, animate)?;
-    let settings = SettingsView::new(&gfx)?;
+    let mut settings = SettingsView::new(&gfx)?;
+    settings.animate = animate;
     let tray = Tray::new(main)?;
     if matches!(outcome, LoadOutcome::Invalid { .. }) {
         tray.notify("Ekspointer", t(lang, Text::InvalidConfig));
@@ -781,13 +786,13 @@ fn run(args: Args) -> Result<()> {
         for m in win::drain() {
             shell.handle(m, now);
         }
-        animating = shell.app.tick(now) | shell.ui.animating(now) | shell.settings.panel.appearing(now);
+        animating = shell.app.tick(now) | shell.ui.animating(now) | shell.settings.panel.appearing(now) | shell.settings.animating();
         if animating {
             shell.shapes_dirty = true;
         }
         shell.render(now);
         // Le rendu peut lancer une animation (pastille de l'outil actif, apparition d'un volet).
-        animating |= shell.ui.animating(now) | shell.settings.panel.appearing(now);
+        animating |= shell.ui.animating(now) | shell.settings.panel.appearing(now) | shell.settings.animating();
         dirty = false;
         if animating {
             unsafe {

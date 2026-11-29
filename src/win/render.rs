@@ -137,6 +137,29 @@ pub fn draw_scene(p: &Painter, origin: Pt, app: &App, now: u64, animate: bool) {
     }
 }
 
+/// Niveau du projecteur, de 0 à 1 ; sans animations, il s'allume et s'éteint d'un coup.
+pub fn spotlight_level(app: &App, now: u64, animate: bool) -> f32 {
+    let s = &app.pointer.spotlight;
+    if animate {
+        s.level(now)
+    } else if s.on() {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Dessine le projecteur : un voile sombre sur l'écran de taille `size`, sauf autour du pointeur.
+pub fn draw_spotlight(p: &Painter, origin: Pt, size: (f32, f32), scale: f32, app: &App, level: f32) {
+    if level <= 0.0 {
+        return;
+    }
+    let radius = app.cfg.spotlight_size as f32 / 2.0 * scale;
+    let area = ekspointer::geom::RectF { x: 0.0, y: 0.0, w: size.0, h: size.1 };
+    let veil = theme::INK.with_alpha(ekspointer::pointer::SPOT_DIM * level);
+    p.veil_with_hole(area, shift(app.pointer.pos(), origin, 0.0), radius, veil, 0.06);
+}
+
 /// Dessine les effets de pointeur. `scale` est l'échelle de l'écran.
 pub fn draw_pointer(p: &Painter, origin: Pt, scale: f32, app: &App, now: u64) {
     let pointer = &app.pointer;

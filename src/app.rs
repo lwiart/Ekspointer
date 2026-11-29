@@ -17,6 +17,7 @@ pub enum UiCommand {
     SetColor(u8),
     SetWidth(u8),
     ToggleHalo,
+    ToggleSpotlight,
     ToggleRipple,
     ToggleTrail,
     TogglePin,
@@ -24,6 +25,7 @@ pub enum UiCommand {
     SetHoldSeconds(u8),
     SetHaloSize(u32),
     SetHaloFollowsColor(bool),
+    SetSpotlightSize(u32),
     SetBinding(Action, Shortcut),
     ResetBindings,
     SetHideFromCapture(bool),
@@ -130,17 +132,26 @@ impl App {
         vec![Effect::ConfigChanged, Effect::UiChanged]
     }
 
+    /// Allume ou éteint le projecteur. Il n'est pas enregistré : Ekspointer démarre éteint.
+    fn set_spotlight(&mut self, on: bool, now: u64) -> Vec<Effect> {
+        self.pointer.spotlight.set(on, now);
+        vec![Effect::FilterChanged, Effect::UiChanged]
+    }
+
     /// Traite un événement d'entrée. `scale_at` donne l'échelle de l'écran sous un point.
     pub fn input(&mut self, ev: InputEvent, now: u64, scale_at: &dyn Fn(Pt) -> f32) -> Vec<Effect> {
         match ev {
             InputEvent::Action(action) => match action {
                 Action::ToggleDraw => self.set_draw(!self.draw_mode),
+                // Échap éteint d'abord le projecteur, puis quitte le mode dessin.
+                Action::ExitDraw if self.pointer.spotlight.on() => self.set_spotlight(false, now),
                 Action::ExitDraw => self.set_draw(false),
                 Action::ClearAll => {
                     self.scene.clear_all(now);
                     Vec::new()
                 }
                 Action::ToggleHalo => self.toggle_halo(),
+                Action::ToggleSpotlight => self.command(UiCommand::ToggleSpotlight, now),
                 Action::ToggleRipple => self.command(UiCommand::ToggleRipple, now),
                 Action::ToggleTrail => self.command(UiCommand::ToggleTrail, now),
                 Action::TogglePin => self.command(UiCommand::TogglePin, now),
@@ -232,6 +243,7 @@ impl App {
                 saved
             }
             UiCommand::ToggleHalo => self.toggle_halo(),
+            UiCommand::ToggleSpotlight => self.set_spotlight(!self.pointer.spotlight.on(), now),
             UiCommand::ToggleRipple => {
                 self.cfg.ripple_on = !self.cfg.ripple_on;
                 saved
@@ -263,6 +275,13 @@ impl App {
                     return Vec::new();
                 }
                 self.cfg.halo_size = s.clamp(40, 120);
+                saved
+            }
+            UiCommand::SetSpotlightSize(s) => {
+                if s.clamp(150, 600) == self.cfg.spotlight_size {
+                    return Vec::new();
+                }
+                self.cfg.spotlight_size = s.clamp(150, 600);
                 saved
             }
             UiCommand::SetHaloFollowsColor(on) => {
@@ -610,5 +629,46 @@ mod tests {
         assert!(a.cfg.pinned != pinned && a.scene.pinned() == a.cfg.pinned);
         assert_eq!(a.input(InputEvent::Action(Action::OpenSettings), 0, &one), vec![Effect::OpenSettings]);
         assert_eq!(a.input(InputEvent::Action(Action::OpenHelp), 0, &one), vec![Effect::OpenHelp]);
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_toggles_from_shortcut_and_toolbar_and_is_not_saved() {
+        let one = |_: Pt| 1.0;
+        let mut a = App::new(Config::default());
+        assert!(!a.pointer.spotlight.on());
+        let e = a.input(InputEvent::Action(Action::ToggleSpotlight), 0, &one);
+        assert!(a.pointer.spotlight.on());
+        assert!(e.contains(&Effect::FilterChanged) && e.contains(&Effect::UiChanged) && !e.contains(&Effect::ConfigChanged));
+        assert!(a.tick(1), "l'allumage est progressif");
+        a.command(UiCommand::ToggleSpotlight, 10);
+        assert!(!a.pointer.spotlight.on());
+    }
+
+    #[test]
+    fn escape_turns_the_spotlight_off_before_leaving_draw_mode() {
+        let one = |_: Pt| 1.0;
+        let mut a = App::new(Config::default());
+        a.input(InputEvent::Action(Action::ToggleDraw), 0, &one);
+        a.command(UiCommand::ToggleSpotlight, 0);
+        let e = a.input(InputEvent::Action(Action::ExitDraw), 1, &one);
+        assert!(!a.pointer.spotlight.on() && a.draw_mode && e.contains(&Effect::FilterChanged));
+        a.input(InputEvent::Action(Action::ExitDraw), 2, &one);
+        assert!(!a.draw_mode);
+    }
+
+    #[test]
+    fn spotlight_size_is_clamped_and_saved() {
+        let mut a = App::new(Config::default());
+        assert_eq!(a.cfg.spotlight_size, 300);
+        assert!(a.command(UiCommand::SetSpotlightSize(300), 0).is_empty());
+        assert!(a.command(UiCommand::SetSpotlightSize(5000), 0).contains(&Effect::ConfigChanged));
+        assert_eq!(a.cfg.spotlight_size, 600);
+        a.command(UiCommand::SetSpotlightSize(1), 0);
+        assert_eq!(a.cfg.spotlight_size, 150);
     }
 }

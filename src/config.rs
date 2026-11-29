@@ -34,6 +34,8 @@ pub struct Config {
     pub halo_size: u32,
     /// Le halo prend la couleur de dessin ; sinon il est jaune fluo.
     pub halo_follows_color: bool,
+    /// Diamètre du disque du projecteur en pixels logiques (150 à 600).
+    pub spotlight_size: u32,
     pub ripple_on: bool,
     pub trail_on: bool,
     pub pinned: bool,
@@ -57,6 +59,7 @@ impl Default for Config {
             halo_on: true,
             halo_size: 64,
             halo_follows_color: true,
+            spotlight_size: 300,
             ripple_on: true,
             trail_on: false,
             pinned: false,
@@ -75,6 +78,7 @@ impl Config {
         self.width = self.width.min(2);
         self.color = self.color.min(crate::geom::PALETTE.len() as u8 - 1);
         self.halo_size = self.halo_size.clamp(40, 120);
+        self.spotlight_size = self.spotlight_size.clamp(150, 600);
     }
 }
 
@@ -117,6 +121,9 @@ fn lenient(value: &serde_json::Value) -> Option<Config> {
     }
     if let Some(n) = number("halo_size", 100_000.0) {
         c.halo_size = n as u32;
+    }
+    if let Some(n) = number("spotlight_size", 100_000.0) {
+        c.spotlight_size = n as u32;
     }
     if let Some(language) = obj.get("language").and_then(|v| serde_json::from_value(v.clone()).ok()) {
         c.language = language;
@@ -459,5 +466,25 @@ mod tests {
         assert_eq!(hold(r#"{"version":2,"bindings":{"HoldDraw":"Ctrl+Maj"}}"#), "Ctrl+Maj");
         // À partir de la version 3, Ctrl+Alt est un choix : il reste.
         assert_eq!(hold(r#"{"version":3,"bindings":{"HoldDraw":"Ctrl+Alt"}}"#), "Ctrl+Alt");
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_size_defaults_loads_and_is_clamped() {
+        assert_eq!(Config::default().spotlight_size, 300);
+        let dir = std::env::temp_dir().join(format!("ekspointer-spot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+        std::fs::write(&p, r#"{"spotlight_size":420}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_size, 420);
+        std::fs::write(&p, r#"{"spotlight_size":9}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_size, 150);
+        std::fs::write(&p, r#"{"hold_seconds":2}"#).unwrap();
+        assert_eq!(load(&p).0.spotlight_size, 300);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

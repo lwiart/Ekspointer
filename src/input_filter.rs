@@ -64,6 +64,8 @@ pub struct Decision {
 pub struct Filter {
     bindings: Bindings,
     draw_mode: bool,
+    /// Le projecteur est allumé : Échap l'éteint, même hors du mode dessin.
+    spotlight: bool,
     exempt: Vec<RectF>,
     capturing: bool,
     /// La saisie en cours attend une touche seule, pour un double appui.
@@ -103,6 +105,7 @@ impl Filter {
         Filter {
             bindings,
             draw_mode: false,
+            spotlight: false,
             exempt: Vec::new(),
             capturing: false,
             capture_double: false,
@@ -129,6 +132,10 @@ impl Filter {
 
     pub fn set_draw_mode(&mut self, on: bool) {
         self.draw_mode = on;
+    }
+
+    pub fn set_spotlight(&mut self, on: bool) {
+        self.spotlight = on;
     }
 
     /// Rectangles des fenêtres d'Ekspointer : les clics n'y sont jamais interceptés.
@@ -383,7 +390,11 @@ impl Filter {
 
         self.end_hold(&mut d.events);
         let pressed = Shortcut { mods: self.keys.mods(), key: Some(vk), double: false };
-        if let Some(action) = self.bindings.action_for(pressed, self.draw_mode) {
+        let mut action = self.bindings.action_for(pressed, self.draw_mode);
+        if action.is_none() && self.spotlight && pressed.normalized() == self.bindings.get(Action::ExitDraw).normalized() {
+            action = Some(Action::ExitDraw);
+        }
+        if let Some(action) = action {
             d.events.push(InputEvent::Action(action));
             self.swallowed.insert(vk);
             self.swallowed_at.insert(vk, self.now);
@@ -1007,5 +1018,40 @@ mod tests {
         f.on_key(0x4F, false);
         let d = f.on_key(0x41, true); // Ctrl+Alt+A
         assert!(d.swallow && has(&d, InputEvent::Action(Action::OpenHelp)));
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    fn key_at(f: &mut Filter, now: u64, vk: u32, down: bool) -> Decision {
+        f.set_now(now);
+        f.on_key(vk, down)
+    }
+
+    #[test]
+    fn double_shift_toggles_the_spotlight_everywhere() {
+        let mut f = Filter::new(Bindings::defaults());
+        key_at(&mut f, 0, 0xA0, true);
+        key_at(&mut f, 40, 0xA0, false);
+        key_at(&mut f, 150, 0xA0, true);
+        let d = key_at(&mut f, 190, 0xA0, false);
+        assert!(d.events.contains(&InputEvent::Action(Action::ToggleSpotlight)));
+    }
+
+    #[test]
+    fn escape_reaches_the_app_while_the_spotlight_is_on() {
+        let mut f = Filter::new(Bindings::defaults());
+        let d = f.on_key(0x1B, true);
+        assert!(!d.swallow && d.events.is_empty());
+        f.on_key(0x1B, false);
+        f.set_spotlight(true);
+        let d = f.on_key(0x1B, true);
+        assert!(d.swallow && d.events.contains(&InputEvent::Action(Action::ExitDraw)));
+        f.on_key(0x1B, false);
+        // Les autres touches du mode dessin restent libres.
+        let d = f.on_key(0x46, true);
+        assert!(!d.swallow && d.events.is_empty());
     }
 }

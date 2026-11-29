@@ -72,6 +72,8 @@ pub enum Item {
     Color,
     Width,
     Halo,
+    /// Projecteur : écran assombri sauf autour du pointeur.
+    Spotlight,
     Ripple,
     Trail,
     Pin,
@@ -124,7 +126,7 @@ fn groups() -> Vec<Vec<Item>> {
             Item::Tool(Some(Tool::Number)),
         ],
         vec![Item::Color, Item::Width],
-        vec![Item::Halo, Item::Ripple, Item::Trail],
+        vec![Item::Halo, Item::Spotlight, Item::Ripple, Item::Trail],
         vec![Item::Pin, Item::Clear, Item::Settings, Item::Help],
         vec![Item::Quit],
     ]
@@ -201,6 +203,7 @@ pub fn tooltip_in(item: Item, bindings: &Bindings, lang: Lang) -> Option<(String
         Item::Color => (if fr { "Couleur" } else { "Color" }, None),
         Item::Width => (if fr { "Épaisseur" } else { "Thickness" }, None),
         Item::Halo => ("Halo", key(Action::ToggleHalo)),
+        Item::Spotlight => (if fr { "Projecteur" } else { "Spotlight" }, key(Action::ToggleSpotlight)),
         Item::Ripple => (if fr { "Onde au clic" } else { "Click ripple" }, key(Action::ToggleRipple)),
         Item::Trail => (if fr { "Traînée laser" } else { "Laser trail" }, key(Action::ToggleTrail)),
         Item::Pin => (if fr { "Garder les tracés à l'écran" } else { "Keep drawings on screen" }, key(Action::TogglePin)),
@@ -273,6 +276,7 @@ mod tests {
                 Item::Color,
                 Item::Width,
                 Item::Halo,
+                Item::Spotlight,
                 Item::Ripple,
                 Item::Trail,
                 Item::Pin,
@@ -487,5 +491,20 @@ mod tests {
         assert_eq!(tooltip_in(Item::Quit, &b, Lang::En), Some(("Quit Ekspointer".into(), None)));
         // Repliée, la barre ne montre que son logo et le bouton pour l'agrandir.
         assert!(layout(true).rect(Item::Quit).is_none());
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_button_follows_the_halo() {
+        let l = layout(false);
+        let pos = |i: Item| l.items.iter().position(|(x, _)| *x == i).unwrap();
+        assert_eq!(pos(Item::Spotlight), pos(Item::Halo) + 1);
+        let b = Bindings::defaults();
+        assert_eq!(tooltip(Item::Spotlight, &b), Some(("Projecteur".into(), Some("2×Maj".into()))));
+        assert_eq!(tooltip_in(Item::Spotlight, &b, Lang::En), Some(("Spotlight".into(), Some("2×Shift".into()))));
     }
 }

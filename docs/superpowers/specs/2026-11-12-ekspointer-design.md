@@ -368,3 +368,12 @@ But : passer du pointeur au dessin sans aller dans la barre d'outils.
 ## 13. Évolutions de la version 0.3.6
 
 - **Réduction et agrandissement animés** : quand on réduit ou agrandit la barre (bouton ou double-clic sur le logo), sa largeur change progressivement en 200 ms. Son coin gauche, donc le logo et le bouton, reste en place ; les autres boutons sont découpés par le bord droit qui avance ou recule. Sans animation si Windows les désactive.
+
+## 14. Évolutions de la version 0.3.7
+
+- **Projecteur** : nouvel effet de pointeur. Tous les écrans s'assombrissent (voile encre à 60 %) sauf un disque net autour du pointeur, à bord adouci, qui suit la souris. Il s'allume et s'éteint en 180 ms (d'un coup si Windows désactive les animations). Les tracés et le halo restent visibles par-dessus le voile, et on peut dessiner pendant qu'il est allumé.
+  - *Activation* : double appui sur Maj (raccourci `ToggleSpotlight`, actif partout, modifiable), bouton de la barre à droite du halo, et Échap, qui éteint d'abord le projecteur puis quitte le mode dessin. Échap n'est intercepté hors du mode dessin que lorsque le projecteur est allumé.
+  - *Approches écartées* : un projecteur maintenu (visible tant qu'une touche est tenue) oblige à garder la touche pendant qu'on parle, et Ctrl sert déjà au dessin ; une combinaison Ctrl+Alt+lettre est moins rapide que le double appui.
+  - L'état allumé n'est pas enregistré : Ekspointer démarre toujours projecteur éteint. Le diamètre du disque (`spotlight_size`, 150 à 600 px logiques, 300 par défaut) se règle dans la section Pointeur des réglages.
+  - Le double appui sur Maj peut être pris par un autre logiciel (outil de capture d'écran, éditeur de code) : il faut alors changer l'un des deux raccourcis.
+- **Panneau Réglages** : sa réduction de moitié pendant un déplacement et son retour à la taille normale sont animés en 160 ms, comme pour la barre ; le point saisi reste sous le pointeur.

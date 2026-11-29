@@ -349,6 +349,7 @@ impl Ui {
                 }
             }
             Item::Halo => out.push(cmd(UiCommand::ToggleHalo)),
+            Item::Spotlight => out.push(cmd(UiCommand::ToggleSpotlight)),
             Item::Ripple => out.push(cmd(UiCommand::ToggleRipple)),
             Item::Trail => out.push(cmd(UiCommand::ToggleTrail)),
             Item::Pin => out.push(cmd(UiCommand::TogglePin)),
@@ -688,6 +689,7 @@ fn draw_items(
         let is_active = item == active;
         let toggled = match item {
             Item::Halo => app.cfg.halo_on,
+            Item::Spotlight => app.pointer.spotlight.on(),
             Item::Ripple => app.cfg.ripple_on,
             Item::Trail => app.cfg.trail_on,
             Item::Pin => app.cfg.pinned,

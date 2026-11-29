@@ -31,6 +31,7 @@ pub enum Row {
     Width,
     HaloSize,
     HaloFollowsColor,
+    SpotlightSize,
     Binding(Action),
     ResetBindings,
     Autostart,
@@ -47,6 +48,7 @@ impl Row {
             Row::Width => "Épaisseur du trait",
             Row::HaloSize => "Taille du halo",
             Row::HaloFollowsColor => "Halo de la couleur du dessin",
+            Row::SpotlightSize => "Taille du projecteur",
             Row::Binding(action) => action.label(),
             Row::ResetBindings => "Rétablir les raccourcis par défaut",
             Row::Autostart => "Lancer au démarrage de Windows",
@@ -70,6 +72,7 @@ impl Row {
             Row::Width => "Stroke thickness",
             Row::HaloSize => "Halo size",
             Row::HaloFollowsColor => "Halo uses the drawing color",
+            Row::SpotlightSize => "Spotlight size",
             Row::Binding(action) => action.label_in(lang),
             Row::ResetBindings => "Restore default shortcuts",
             Row::Autostart => "Start with Windows",
@@ -100,6 +103,7 @@ pub fn rows() -> Vec<Row> {
         Row::Header("Pointeur"),
         Row::HaloSize,
         Row::HaloFollowsColor,
+        Row::SpotlightSize,
         Row::Header("Raccourcis"),
     ];
     rows.extend(Action::all().into_iter().map(Row::Binding));
@@ -266,8 +270,8 @@ mod tests {
         let r = rows();
         let headers: Vec<_> = r.iter().filter_map(|x| if let Row::Header(h) = x { Some(*h) } else { None }).collect();
         assert_eq!(headers, vec!["Général", "Dessin", "Pointeur", "Raccourcis"]);
-        // 9 globaux + 6 outils + 10 couleurs + annuler + quitter
-        assert_eq!(r.iter().filter(|x| matches!(x, Row::Binding(_))).count(), 27);
+        // 10 globaux + 6 outils + 10 couleurs + annuler + quitter
+        assert_eq!(r.iter().filter(|x| matches!(x, Row::Binding(_))).count(), 28);
         for row in [Row::HoldSeconds, Row::Width, Row::HaloSize, Row::HaloFollowsColor, Row::ResetBindings, Row::Autostart, Row::HideFromCapture] {
             assert!(r.contains(&row), "{row:?}");
         }
@@ -448,5 +452,19 @@ mod tests {
         assert_eq!(b.x - row.x, (row.x + row.w) - (b.x + b.w), "marges gauche et droite égales");
         assert_eq!(b.x + b.w / 2.0, PANEL_W / 2.0);
         assert!(b.y >= row.y && b.y + b.h <= row.y + row.h);
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_size_sits_in_the_pointer_section() {
+        let r = rows();
+        let pos = |row: Row| r.iter().position(|x| *x == row).unwrap();
+        assert!(pos(Row::Header("Pointeur")) < pos(Row::SpotlightSize));
+        assert!(pos(Row::SpotlightSize) < pos(Row::Header("Raccourcis")));
+        assert_eq!((Row::SpotlightSize.label(), Row::SpotlightSize.label_in(Lang::En)), ("Taille du projecteur", "Spotlight size"));
     }
 }

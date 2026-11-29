@@ -12,6 +12,54 @@ pub const RIPPLE_R1: f32 = 48.0;
 /// Durée couverte par la traînée laser.
 pub const TRAIL_MS: u64 = 700;
 
+/// Durée de l'allumage et de l'extinction du projecteur.
+pub const SPOT_FADE_MS: u64 = 180;
+/// Opacité du voile sombre autour du disque du projecteur.
+pub const SPOT_DIM: f32 = 0.6;
+
+/// Projecteur : l'écran s'assombrit sauf un disque autour du pointeur.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Spotlight {
+    on: bool,
+    /// Niveau au moment du dernier changement, et instant de ce changement.
+    from: f32,
+    since: u64,
+}
+
+impl Spotlight {
+    pub fn on(&self) -> bool {
+        self.on
+    }
+
+    /// Allume ou éteint ; le niveau repart de sa valeur du moment.
+    pub fn set(&mut self, on: bool, now: u64) {
+        if on == self.on {
+            return;
+        }
+        self.from = self.level(now);
+        self.since = now;
+        self.on = on;
+    }
+
+    fn target(&self) -> f32 {
+        if self.on { 1.0 } else { 0.0 }
+    }
+
+    /// Niveau du voile, de 0 (éteint) à 1 (allumé).
+    pub fn level(&self, now: u64) -> f32 {
+        let elapsed = now.saturating_sub(self.since);
+        if elapsed >= SPOT_FADE_MS {
+            return self.target();
+        }
+        self.from + (self.target() - self.from) * crate::ui::theme::ease(elapsed as f32 / SPOT_FADE_MS as f32)
+    }
+
+    /// Vrai tant que l'allumage ou l'extinction est en cours.
+    pub fn animating(&self, now: u64) -> bool {
+        self.level(now) != self.target()
+    }
+}
+
 /// Bouton de souris.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Button {
@@ -35,6 +83,7 @@ pub struct Pointer {
     pos: Pt,
     ripples: Vec<Ripple>,
     trail: VecDeque<(Pt, u64)>,
+    pub spotlight: Spotlight,
 }
 
 impl Pointer {
@@ -73,7 +122,7 @@ impl Pointer {
     pub fn tick(&mut self, now: u64) -> bool {
         self.ripples.retain(|r| now.saturating_sub(r.start) < RIPPLE_MS);
         self.prune_trail(now);
-        !self.ripples.is_empty() || !self.trail.is_empty()
+        !self.ripples.is_empty() || !self.trail.is_empty() || self.spotlight.animating(now)
     }
 
     pub fn ripples(&self) -> &[Ripple] {
@@ -158,5 +207,33 @@ mod tests {
     #[test]
     fn constants_match_spec() {
         assert_eq!((RIPPLE_MS, RIPPLE_R0, RIPPLE_R1, TRAIL_MS), (450, 8.0, 48.0, 700));
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_fades_in_and_out() {
+        let mut s = Spotlight::default();
+        assert!(!s.on() && s.level(0) == 0.0 && !s.animating(0));
+        s.set(true, 100);
+        assert!(s.on() && s.level(100) == 0.0 && s.animating(100));
+        let mid = s.level(100 + SPOT_FADE_MS / 2);
+        assert!(mid > 0.0 && mid < 1.0, "{mid}");
+        assert_eq!(s.level(100 + SPOT_FADE_MS), 1.0);
+        assert!(!s.animating(100 + SPOT_FADE_MS));
+        // Éteint en cours d'allumage, il repart de son niveau du moment.
+        let mut s = Spotlight::default();
+        s.set(true, 0);
+        let t = SPOT_FADE_MS / 2;
+        let level = s.level(t);
+        s.set(false, t);
+        assert!(!s.on() && s.level(t) == level);
+        assert_eq!(s.level(t + SPOT_FADE_MS), 0.0);
+        // Le même état demandé deux fois ne relance rien.
+        s.set(false, t + 10 * SPOT_FADE_MS);
+        assert!(!s.animating(t + 10 * SPOT_FADE_MS));
     }
 }

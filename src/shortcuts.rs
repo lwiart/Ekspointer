@@ -254,6 +254,8 @@ pub enum Action {
     HoldDraw,
     ClearAll,
     ToggleHalo,
+    /// Projecteur : écran assombri sauf autour du pointeur.
+    ToggleSpotlight,
     ToggleRipple,
     ToggleTrail,
     /// Garder les tracés à l'écran (épingle).
@@ -289,6 +291,7 @@ impl Action {
             Action::HoldDraw,
             Action::ClearAll,
             Action::ToggleHalo,
+            Action::ToggleSpotlight,
             Action::ToggleRipple,
             Action::ToggleTrail,
             Action::TogglePin,
@@ -314,6 +317,7 @@ impl Action {
                 | Action::HoldDraw
                 | Action::ClearAll
                 | Action::ToggleHalo
+                | Action::ToggleSpotlight
                 | Action::ToggleRipple
                 | Action::ToggleTrail
                 | Action::TogglePin
@@ -329,6 +333,7 @@ impl Action {
             Action::HoldDraw => "Dessiner en maintenant",
             Action::ClearAll => "Tout effacer",
             Action::ToggleHalo => "Afficher le halo",
+            Action::ToggleSpotlight => "Projecteur",
             Action::ToggleRipple => "Onde au clic",
             Action::ToggleTrail => "Traînée laser",
             Action::TogglePin => "Garder les tracés",
@@ -356,6 +361,7 @@ impl Action {
             Action::HoldDraw => "Draw while held",
             Action::ClearAll => "Clear all",
             Action::ToggleHalo => "Show halo",
+            Action::ToggleSpotlight => "Spotlight",
             Action::ToggleRipple => "Click ripple",
             Action::ToggleTrail => "Laser trail",
             Action::TogglePin => "Keep drawings",
@@ -380,6 +386,7 @@ impl Action {
             Action::HoldDraw => "HoldDraw",
             Action::ClearAll => "ClearAll",
             Action::ToggleHalo => "ToggleHalo",
+            Action::ToggleSpotlight => "ToggleSpotlight",
             Action::ToggleRipple => "ToggleRipple",
             Action::ToggleTrail => "ToggleTrail",
             Action::TogglePin => "TogglePin",
@@ -423,6 +430,7 @@ impl Action {
             Action::HoldDraw => "Ctrl",
             Action::ClearAll => "Ctrl+Alt+E",
             Action::ToggleHalo => "Ctrl+Alt+H",
+            Action::ToggleSpotlight => "2×Maj",
             Action::ToggleRipple => "Ctrl+Alt+O",
             Action::ToggleTrail => "Ctrl+Alt+T",
             Action::TogglePin => "Ctrl+Alt+G",
@@ -692,7 +700,7 @@ mod tests {
         assert_eq!(g(Action::Color(9)), "0"); // la dixième couleur est sur la touche 0
         assert_eq!(g(Action::Undo), "Ctrl+Z");
         assert_eq!(g(Action::ExitDraw), "Échap");
-        assert_eq!(b.all().len(), 27);
+        assert_eq!(b.all().len(), 28);
     }
 
     #[test]
@@ -804,10 +812,12 @@ mod tests {
             assert_eq!(validate(Action::ClearAll, s), Err(Reason::DoubleNotTyping), "{vk:#x}");
         }
         // Les touches qui n'écrivent rien restent permises, ainsi que Tab.
-        for s in ["2×Tab", "2×Ctrl", "2×Maj", "2×F8", "2×Inser"] {
+        for s in ["2×Tab", "2×Ctrl", "2×F8", "2×Inser"] {
             let mut b = Bindings::defaults();
             assert!(b.set(Action::ToggleDraw, sc(s)).is_ok(), "{s}");
         }
+        // Le double appui sur Maj est permis lui aussi ; par défaut, il allume le projecteur.
+        assert!(validate(Action::ToggleDraw, sc("2×Maj")).is_ok());
         // En mode dessin le clavier est déjà réservé au dessin : une lettre y est permise.
         assert!(validate(Action::ToolRect, sc("2×R")).is_ok());
     }
@@ -1058,5 +1068,25 @@ mod tests {
                 assert!(all[i + 1..].iter().all(|(_, o)| o != s), "doublon sur {s} en {lang:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod spotlight_tests {
+    use super::*;
+    use crate::i18n::Lang;
+
+    #[test]
+    fn spotlight_is_a_global_double_tap_on_shift() {
+        let a = Action::ToggleSpotlight;
+        assert!(a.is_global() && Action::all().contains(&a));
+        assert_eq!(Action::from_name(a.name()), Some(a));
+        assert_eq!((a.label(), a.label_in(Lang::En)), ("Projecteur", "Spotlight"));
+        for lang in [Lang::Fr, Lang::En] {
+            let s = Bindings::defaults_in(lang).get(a);
+            assert_eq!(s.to_string(), "2×Maj");
+            assert!(validate(a, s).is_ok());
+        }
+        assert_eq!(Bindings::defaults().get(a).display(Lang::En), "2×Shift");
     }
 }

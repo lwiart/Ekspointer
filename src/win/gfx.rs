@@ -388,6 +388,38 @@ impl Painter<'_> {
         }
     }
 
+    /// Voile de couleur `veil` sur tout `area`, sauf un disque net de rayon `radius` autour
+    /// de `center` ; le bord du disque est adouci sur `soft` (fraction du rayon).
+    pub fn veil_with_hole(&self, area: RectF, center: Pt, radius: f32, veil: Rgba, soft: f32) {
+        let color = |a: f32| D2D1_COLOR_F { r: veil.r, g: veil.g, b: veil.b, a };
+        let stops = [
+            D2D1_GRADIENT_STOP { position: 0.0, color: color(0.0) },
+            D2D1_GRADIENT_STOP { position: (1.0 - soft).clamp(0.0, 1.0), color: color(0.0) },
+            D2D1_GRADIENT_STOP { position: 1.0, color: color(veil.a) },
+        ];
+        unsafe {
+            let Ok(collection) = self.ctx.CreateGradientStopCollection(
+                &stops,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                D2D1_EXTEND_MODE_CLAMP,
+                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+            ) else {
+                return;
+            };
+            let props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                center: v(center),
+                gradientOriginOffset: Vector2 { X: 0.0, Y: 0.0 },
+                radiusX: radius,
+                radiusY: radius,
+            };
+            if let Ok(brush) = self.ctx.CreateRadialGradientBrush(&props, None, &collection) {
+                self.ctx.FillRectangle(&rect(area), &brush);
+            }
+        }
+    }
+
     /// Texte sur une ligne, centré verticalement dans `r`.
     pub fn text(&self, s: &str, family: Family, size: f32, weight: i32, align: Align, r: RectF, c: Rgba) {
         let Ok(format) = self.gfx.text_format(family, size, weight, align) else {

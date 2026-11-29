@@ -92,6 +92,15 @@ pub fn draw(p: &Painter, item: Item, r: RectF, color: Rgba) {
             g.dot((12.0, 12.0), 3.2, color);
             g.ring((12.0, 12.0), 8.5, color);
         }
+        Item::Spotlight => {
+            // Un disque visé par quatre coins de cadre.
+            g.ring((12.0, 12.0), 4.6, color);
+            for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let (cx, cy) = (12.0 + 8.5 * sx, 12.0 + 8.5 * sy);
+                g.line((cx, cy), (cx - 4.0 * sx, cy));
+                g.line((cx, cy), (cx, cy - 4.0 * sy));
+            }
+        }
         Item::Ripple => {
             g.dot((12.0, 12.0), 1.8, color);
             g.ring((12.0, 12.0), 5.0, color);

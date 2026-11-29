@@ -92,6 +92,7 @@ pub fn lines(lang: Lang, bindings: &Bindings, version: &str) -> Vec<Line> {
         Item::Color,
         Item::Width,
         Item::Halo,
+        Item::Spotlight,
         Item::Ripple,
         Item::Trail,
         Item::Pin,

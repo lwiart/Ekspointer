@@ -310,6 +310,8 @@ impl Overlays {
         let has_shapes = !app.scene.shapes().is_empty();
         let has_effects = !app.pointer.ripples().is_empty() || !app.pointer.trail(now).is_empty();
         let margin = app.cfg.halo_size as f32;
+        // Le projecteur assombrit tous les écrans, y compris ceux où le pointeur n'est pas.
+        let spot = render::spotlight_level(app, now, animate);
         for o in &mut self.list {
             let near = RectF {
                 x: o.rect.x - margin,
@@ -318,15 +320,22 @@ impl Overlays {
                 h: o.rect.h + 2.0 * margin,
             };
             let halo_here = app.cfg.halo_on && near.contains(app.pointer.pos());
-            let content = has_shapes || has_effects || halo_here;
-            let needed = (has_shapes && shapes_dirty) || has_effects || halo_here || o.halo_last || content == o.blank;
+            let content = has_shapes || has_effects || halo_here || spot > 0.0;
+            let needed = (has_shapes && shapes_dirty)
+                || has_effects
+                || halo_here
+                || spot > 0.0
+                || o.halo_last
+                || content == o.blank;
             o.halo_last = halo_here;
             if !needed {
                 continue;
             }
             let origin = Pt::new(o.rect.x, o.rect.y);
             let scale = o.scale;
+            let size = (o.rect.w, o.rect.h);
             o.surface.draw(gfx, 1.0, |p| {
+                render::draw_spotlight(p, origin, size, scale, app, spot);
                 render::draw_scene(p, origin, app, now, animate);
                 render::draw_pointer(p, origin, scale, app, now);
             })?;

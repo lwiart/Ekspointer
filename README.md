@@ -47,6 +47,7 @@ Three effects make the pointer easier to follow. Each one has a button in the to
 | Effect | What it does | Shortcut |
 |---|---|---|
 | Halo | A soft colored disc follows the pointer | `Ctrl+Alt+H` |
+| Spotlight | The screen dims except for a disc around the pointer; `Esc` turns it off too | double-tap `Shift` |
 | Click ripple | A ring expands at every click | `Ctrl+Alt+R` |
 | Laser trail | The pointer leaves a short glowing trail | `Ctrl+Alt+T` |
 
@@ -61,7 +62,7 @@ Three effects make the pointer easier to follow. Each one has a button in the to
 | Help | Opens the built-in help page | `Ctrl+Alt+F1` |
 | Cross | Quits Ekspointer | |
 
-Drag the toolbar by its logo or by any gap between buttons. It shrinks to half its size while you move it and grows back when you release it. Collapsed, it can still be moved by its logo. Collapsing and expanding are animated too: the toolbar narrows or widens in place.
+Drag the toolbar by its logo or by any gap between buttons. It shrinks to half its size while you move it and grows back when you release it. Collapsed, it can still be moved by its logo. Collapsing and expanding are animated too: the toolbar narrows or widens in place. The settings panel shrinks and grows back the same way when you move it by its header.
 
 ## Settings and help
 
