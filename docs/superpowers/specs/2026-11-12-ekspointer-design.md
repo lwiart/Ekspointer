@@ -364,3 +364,7 @@ But : passer du pointeur au dessin sans aller dans la barre d'outils.
 
 - **Bouton Réduire / Agrandir** : placé juste après le logo. Réduite, la barre ne garde que le logo (poignée de déplacement) et ce bouton, qui l'agrandit. Les deux boutons occupent le même emplacement et la barre ne bouge pas : on réduit puis on agrandit sans déplacer la souris. Le double-clic sur le logo reste possible.
 - **Déplacement animé** : la réduction de moitié quand on saisit la barre, et le retour à la taille normale quand on la relâche, durent 160 ms, le point saisi restant sous le curseur. Sans animation si Windows les désactive.
+
+## 13. Évolutions de la version 0.3.6
+
+- **Réduction et agrandissement animés** : quand on réduit ou agrandit la barre (bouton ou double-clic sur le logo), sa largeur change progressivement en 200 ms. Son coin gauche, donc le logo et le bouton, reste en place ; les autres boutons sont découpés par le bord droit qui avance ou recule. Sans animation si Windows les désactive.

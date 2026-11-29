@@ -63,6 +63,14 @@ struct Resize {
     anchor: Option<(i32, i32)>,
 }
 
+/// Changement de largeur animé de la barre : bouton Réduire ou Agrandir.
+struct Fold {
+    from: f32,
+    to: f32,
+    /// Instant du premier dessin ; `None` tant que l'animation n'a pas été dessinée.
+    start: Option<u64>,
+}
+
 /// Position du curseur dans le bureau virtuel, en pixels physiques.
 pub fn cursor() -> (i32, i32) {
     let mut p = POINT::default();
@@ -86,6 +94,9 @@ pub struct Ui {
     /// Changement de taille en cours, et facteur de taille actuel (1 hors déplacement).
     resize: Option<Resize>,
     factor: f32,
+    /// Réduction ou agrandissement en cours, et largeur actuelle de la barre.
+    fold: Option<Fold>,
+    bar_w: f32,
     pop: Option<Pop>,
     pop_hover: Option<usize>,
     tip: Option<(String, Option<String>)>,
@@ -105,6 +116,7 @@ impl Ui {
     pub fn new(gfx: &Gfx, app: &App, overlays: &Overlays, animate: bool) -> Result<Ui> {
         super::panel::register()?;
         let layout = toolbar::layout(app.cfg.toolbar_collapsed);
+        let bar_w = layout.w;
         let mut ui = Ui {
             toolbar: Panel::new(gfx, PanelId::Toolbar, (layout.w, layout.h), theme::BAR_H / 2.0)?,
             popover: Panel::new(gfx, PanelId::Popover, (10.0, 10.0), theme::R_POPOVER)?,
@@ -117,6 +129,8 @@ impl Ui {
             drag: None,
             resize: None,
             factor: 1.0,
+            fold: None,
+            bar_w,
             pop: None,
             pop_hover: None,
             tip: None,
@@ -148,13 +162,23 @@ impl Ui {
         self.resize = None;
         self.factor = 1.0;
         if self.hidden {
+            self.fold = None;
+            self.bar_w = w;
             self.toolbar.pos = pos;
             self.toolbar.size = (w, h);
             self.toolbar.scale = scale;
             return Ok(());
         }
         self.dirty = true;
-        self.toolbar.place(gfx, pos, (w, h), theme::BAR_H / 2.0, scale)
+        // Réduite ou agrandie sur place, la barre change de largeur progressivement.
+        let in_place = self.toolbar.visible() && pos == self.toolbar.pos;
+        if self.animate && in_place && (w - self.bar_w).abs() > 0.5 {
+            self.fold = Some(Fold { from: self.bar_w, to: w, start: None });
+        } else {
+            self.fold = None;
+            self.bar_w = w;
+        }
+        self.toolbar.place(gfx, pos, (self.bar_w, h), theme::BAR_H / 2.0, scale)
     }
 
     pub fn toolbar_visible(&self) -> bool {
@@ -496,12 +520,30 @@ impl Ui {
         }
         self.factor = factor;
         self.dirty = true;
-        self.toolbar.place(gfx, pos, (self.layout.w, self.layout.h), theme::BAR_H / 2.0, scale)
+        self.toolbar.place(gfx, pos, (self.bar_w, self.layout.h), theme::BAR_H / 2.0, scale)
+    }
+
+    /// Avance la réduction ou l'agrandissement de la barre : seule sa largeur change, son
+    /// coin, donc le logo et le bouton, reste en place.
+    fn apply_fold(&mut self, gfx: &Gfx, now: u64) -> Result<()> {
+        let Some(f) = &mut self.fold else {
+            return Ok(());
+        };
+        let elapsed = now.saturating_sub(*f.start.get_or_insert(now));
+        let (from, to) = (f.from, f.to);
+        self.bar_w = toolbar::fold_width(from, to, elapsed);
+        if toolbar::fold_settled(from, to, elapsed) {
+            self.fold = None;
+        }
+        self.dirty = true;
+        let (pos, scale) = (self.toolbar.pos, self.toolbar.scale);
+        self.toolbar.place(gfx, pos, (self.bar_w, self.layout.h), theme::BAR_H / 2.0, scale)
     }
 
     /// Vrai tant qu'une animation de la barre est en cours.
     pub fn animating(&self, now: u64) -> bool {
         self.resize.is_some()
+            || self.fold.is_some()
             || self.animate
                 && (now < self.pill_start + theme::T_PILL_MS || self.popover.appearing(now) || self.tooltip.appearing(now))
     }
@@ -515,6 +557,7 @@ impl Ui {
     pub fn draw(&mut self, gfx: &Gfx, app: &App, now: u64) -> Result<()> {
         // La réduction et le retour avancent même quand la souris ne bouge pas.
         self.apply_resize(gfx, now)?;
+        self.apply_fold(gfx, now)?;
         // La pastille suit l'outil actif : curseur en mode normal, outil courant en mode dessin.
         let active = Item::Tool(if app.draw_mode { Some(app.tool) } else { None });
         if self.pill_item != Some(active) {
@@ -532,9 +575,16 @@ impl Ui {
         self.dirty = false;
 
         let pill_x = self.pill_x(now);
-        let (layout, hover, pressed, mouse) = (&self.layout, self.hover, self.pressed, self.mouse);
+        // Pendant une réduction ou un agrandissement, tous les boutons sont dessinés et la
+        // largeur du moment les découpe.
+        let folding = self.fold.is_some();
+        let full_layout = if folding { Some(toolbar::layout(false)) } else { None };
+        let layout = full_layout.as_ref().unwrap_or(&self.layout);
+        let (w, hover, pressed, mouse) = (self.bar_w, self.hover, self.pressed, self.mouse);
         let collapsed = app.cfg.toolbar_collapsed;
-        self.toolbar.draw(gfx, now, |p| draw_toolbar(p, app, layout, hover, pressed, mouse, pill_x, active, collapsed))?;
+        let pill_x = if folding { layout.rect(active).map(|r| r.x).unwrap_or(pill_x) } else { pill_x };
+        self.toolbar
+            .draw(gfx, now, |p| draw_toolbar(p, app, layout, w, hover, pressed, mouse, pill_x, active, collapsed, folding))?;
 
         if let Some(pop) = self.pop {
             let hover = self.pop_hover;
@@ -575,14 +625,16 @@ fn draw_toolbar(
     p: &Painter,
     app: &App,
     layout: &Layout,
+    w: f32,
     hover: Option<Item>,
     pressed: Option<Item>,
     mouse: Option<Pt>,
     pill_x: f32,
     active: Item,
     collapsed: bool,
+    folding: bool,
 ) {
-    let (w, h) = (layout.w, layout.h);
+    let h = layout.h;
     let radius = h / 2.0;
     p.fill_rrect(full(w, h), radius, theme::BG);
     // Halo radial qui suit le curseur, limité à la forme de la barre.
@@ -592,8 +644,29 @@ fn draw_toolbar(
     p.stroke_rrect(inset(full(w, h), 0.5), radius - 0.5, theme::LINE, 1.0);
 
     let drawing = app.draw_mode || app.hold;
+    // Les boutons que la largeur du moment ne contient pas encore, ou plus, sont découpés.
+    p.with_rrect_clip(full(w, h), radius, || draw_items(p, app, layout, hover, pressed, pill_x, active, collapsed, folding, drawing));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_items(
+    p: &Painter,
+    app: &App,
+    layout: &Layout,
+    hover: Option<Item>,
+    pressed: Option<Item>,
+    pill_x: f32,
+    active: Item,
+    collapsed: bool,
+    folding: bool,
+    drawing: bool,
+) {
     for (item, r) in &layout.items {
-        let (item, r) = (*item, *r);
+        let (mut item, r) = (*item, *r);
+        // Pendant la réduction, le bouton montre déjà le chevron qui agrandit.
+        if item == Item::Collapse && collapsed {
+            item = Item::Expand;
+        }
         match item {
             Item::Separator => {
                 p.line(Pt::new(r.x + 0.5, r.y), Pt::new(r.x + 0.5, r.y + r.h), theme::LINE, 1.0, false);
@@ -634,7 +707,7 @@ fn draw_toolbar(
     }
 
     // Pastille de l'outil actif, puis son icône en blanc par-dessus.
-    if !collapsed {
+    if !collapsed || folding {
         if let Some(r) = layout.rect(active) {
             let pill = RectF { x: pill_x, ..r };
             p.fill_rrect(pill, pill.h / 2.0, theme::INK);

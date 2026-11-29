@@ -35,6 +35,23 @@ pub fn drag_settled(from: f32, to: f32, elapsed: u64) -> bool {
     from == to || elapsed >= T_DRAG_MS
 }
 
+/// Durée de la réduction de la barre à son logo, et de son agrandissement.
+pub const T_FOLD_MS: u64 = 200;
+
+/// Largeur de la barre `elapsed` millisecondes après le début d'un passage de la largeur
+/// `from` à la largeur `to` (bouton Réduire ou Agrandir).
+pub fn fold_width(from: f32, to: f32, elapsed: u64) -> f32 {
+    if fold_settled(from, to, elapsed) {
+        return to;
+    }
+    from + (to - from) * crate::ui::theme::ease(elapsed as f32 / T_FOLD_MS as f32)
+}
+
+/// Vrai quand le passage de la largeur `from` à la largeur `to` est terminé.
+pub fn fold_settled(from: f32, to: f32, elapsed: u64) -> bool {
+    from == to || elapsed >= T_FOLD_MS
+}
+
 /// Coin haut-gauche de la barre pendant un déplacement : le point saisi (`grab`, mesuré à
 /// taille normale depuis ce coin) reste sous le curseur, la barre étant réduite de `factor`.
 pub fn drag_origin(cursor: (i32, i32), grab: (i32, i32), factor: f32) -> (i32, i32) {
@@ -308,6 +325,31 @@ mod tests {
         assert_eq!(tooltip(Item::Expand, &b), Some(("Agrandir la barre".into(), None)));
         assert_eq!(tooltip_in(Item::Collapse, &b, Lang::En), Some(("Collapse the toolbar".into(), None)));
         assert_eq!(tooltip_in(Item::Expand, &b, Lang::En), Some(("Expand the toolbar".into(), None)));
+    }
+
+    #[test]
+    fn collapse_and_expand_are_animated() {
+        let (small, big) = (layout(true).w, layout(false).w);
+        // Réduction : la largeur passe progressivement de la barre complète à la barre réduite.
+        assert_eq!(fold_width(big, small, 0), big);
+        assert_eq!(fold_width(big, small, T_FOLD_MS), small);
+        assert_eq!(fold_width(big, small, T_FOLD_MS * 10), small);
+        let mut last = big;
+        for t in (0..=T_FOLD_MS).step_by(10) {
+            let w = fold_width(big, small, t);
+            assert!(w <= last && w >= small, "{w}");
+            last = w;
+        }
+        // Agrandissement : le chemin inverse.
+        assert_eq!(fold_width(small, big, 0), small);
+        let mid = fold_width(small, big, T_FOLD_MS / 2);
+        assert!(mid > small && mid < big, "{mid}");
+        assert_eq!(fold_width(small, big, T_FOLD_MS), big);
+        // Inversée en cours de route, l'animation repart de la largeur du moment.
+        assert_eq!(fold_width(mid, small, 0), mid);
+        assert!(!fold_settled(big, small, T_FOLD_MS - 1));
+        assert!(fold_settled(big, small, T_FOLD_MS));
+        assert!(fold_settled(big, big, 0));
     }
 
     #[test]

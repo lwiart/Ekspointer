@@ -61,7 +61,7 @@ Three effects make the pointer easier to follow. Each one has a button in the to
 | Help | Opens the built-in help page | `Ctrl+Alt+F1` |
 | Cross | Quits Ekspointer | |
 
-Drag the toolbar by its logo or by any gap between buttons. It shrinks to half its size while you move it and grows back when you release it. Collapsed, it can still be moved by its logo.
+Drag the toolbar by its logo or by any gap between buttons. It shrinks to half its size while you move it and grows back when you release it. Collapsed, it can still be moved by its logo. Collapsing and expanding are animated too: the toolbar narrows or widens in place.
 
 ## Settings and help
 
