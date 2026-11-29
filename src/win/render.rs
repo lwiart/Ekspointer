@@ -156,7 +156,7 @@ pub fn draw_spotlight(p: &Painter, origin: Pt, size: (f32, f32), scale: f32, app
     }
     let radius = app.cfg.spotlight_size as f32 / 2.0 * scale;
     let area = ekspointer::geom::RectF { x: 0.0, y: 0.0, w: size.0, h: size.1 };
-    let veil = theme::INK.with_alpha(ekspointer::pointer::SPOT_DIM * level);
+    let veil = ekspointer::pointer::SPOT_VEIL.with_alpha(ekspointer::pointer::SPOT_DIM * level);
     p.veil_with_hole(area, shift(app.pointer.pos(), origin, 0.0), radius, veil, 0.06);
 }
 

@@ -1,6 +1,6 @@
 //! Effets de pointeur : ondes au clic et traînée laser (spec 5.6).
 
-use crate::geom::Pt;
+use crate::geom::{Pt, Rgba};
 use std::collections::VecDeque;
 
 /// Durée de vie d'une onde au clic.
@@ -16,6 +16,8 @@ pub const TRAIL_MS: u64 = 700;
 pub const SPOT_FADE_MS: u64 = 180;
 /// Opacité du voile sombre autour du disque du projecteur.
 pub const SPOT_DIM: f32 = 0.6;
+/// Couleur du voile : noir pur. Une couleur, même sombre, teinterait et éclaircirait un écran sombre.
+pub const SPOT_VEIL: Rgba = Rgba::hex(0x000000);
 
 /// Projecteur : l'écran s'assombrit sauf un disque autour du pointeur.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -235,5 +237,16 @@ mod spotlight_tests {
         // Le même état demandé deux fois ne relance rien.
         s.set(false, t + 10 * SPOT_FADE_MS);
         assert!(!s.animating(t + 10 * SPOT_FADE_MS));
+    }
+}
+
+#[cfg(test)]
+mod veil_tests {
+    use super::*;
+
+    #[test]
+    fn spotlight_veil_is_black_so_it_never_tints_or_lightens() {
+        // Un voile coloré éclaircit et teinte un écran sombre au lieu de l'assombrir.
+        assert_eq!((SPOT_VEIL.r, SPOT_VEIL.g, SPOT_VEIL.b), (0.0, 0.0, 0.0));
     }
 }
