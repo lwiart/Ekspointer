@@ -88,6 +88,7 @@ pub fn lines(lang: Lang, bindings: &Bindings, version: &str) -> Vec<Line> {
         title("Barre d'outils", "Toolbar"),
     ]);
     for item in [
+        Item::Collapse,
         Item::Color,
         Item::Width,
         Item::Halo,
@@ -103,7 +104,7 @@ pub fn lines(lang: Lang, bindings: &Bindings, version: &str) -> Vec<Line> {
     }
     out.extend([
         text("Glissez la barre par son logo ou un espace vide.", "Drag the bar by its logo or any empty space."),
-        text("Double-clic sur le logo : replier ou déplier.", "Double-click the logo to collapse or expand."),
+        text("Réduite, la barre garde son logo et un bouton.", "Collapsed, the bar keeps its logo and one button."),
         Line::Gap,
         title("Partage d'écran", "Screen sharing"),
         text("Partagez l'écran entier pour montrer les tracés.", "Share the entire screen to show drawings."),

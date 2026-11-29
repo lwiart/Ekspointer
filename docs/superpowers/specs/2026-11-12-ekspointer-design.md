@@ -359,3 +359,8 @@ But : passer du pointeur au dessin sans aller dans la barre d'outils.
 - **Nouveaux raccourcis globaux** : onde au clic (`Ctrl+Alt+O`, en anglais `Ctrl+Alt+R`), traînée laser (`Ctrl+Alt+T`), garder les tracés (`Ctrl+Alt+G`, en anglais `Ctrl+Alt+K`), réglages (`Ctrl+Alt+R`, en anglais `Ctrl+Alt+S`), aide (`Ctrl+Alt+A`, en anglais `Ctrl+Alt+F1`). Tous sont modifiables, en combinaison de touches ou en double appui.
 - **Panneau Réglages et Aide** (version 0.3.2) : une seule police, Instrument Sans, pour tous les textes (titres de section, raccourcis et valeurs compris) ; les crédits sont alignés à gauche.
 - **Molette en mode dessin, correction** (version 0.3.3) : retransmettre le message de molette ne suffisait pas, certaines applications l'ignorent. Désormais, au premier cran, les fenêtres de dessin se laissent traverser avant que Windows ne choisisse le destinataire, puis captent de nouveau la souris 200 ms après le dernier cran. Un clic donné pendant ce court délai atteint l'application au lieu de dessiner.
+
+## 12. Évolutions de la version 0.3.5
+
+- **Bouton Réduire / Agrandir** : placé juste après le logo. Réduite, la barre ne garde que le logo (poignée de déplacement) et ce bouton, qui l'agrandit. Les deux boutons occupent le même emplacement et la barre ne bouge pas : on réduit puis on agrandit sans déplacer la souris. Le double-clic sur le logo reste possible.
+- **Déplacement animé** : la réduction de moitié quand on saisit la barre, et le retour à la taille normale quand on la relâche, durent 160 ms, le point saisi restant sous le curseur. Sans animation si Windows les désactive.

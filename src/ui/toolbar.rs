@@ -18,6 +18,23 @@ const SEP_H: f32 = 24.0;
 /// Facteur de réduction de la barre pendant qu'on la déplace.
 pub const DRAG_SHRINK: f32 = 0.5;
 
+/// Durée de la réduction de la barre quand on la saisit, et de son retour quand on la relâche.
+pub const T_DRAG_MS: u64 = 160;
+
+/// Facteur de taille de la barre `elapsed` millisecondes après le début d'un passage de
+/// `from` à `to` (réduction au début d'un déplacement, retour à la fin).
+pub fn drag_factor(from: f32, to: f32, elapsed: u64) -> f32 {
+    if drag_settled(from, to, elapsed) {
+        return to;
+    }
+    from + (to - from) * crate::ui::theme::ease(elapsed as f32 / T_DRAG_MS as f32)
+}
+
+/// Vrai quand le passage de `from` à `to` est terminé.
+pub fn drag_settled(from: f32, to: f32, elapsed: u64) -> bool {
+    from == to || elapsed >= T_DRAG_MS
+}
+
 /// Coin haut-gauche de la barre pendant un déplacement : le point saisi (`grab`, mesuré à
 /// taille normale depuis ce coin) reste sous le curseur, la barre étant réduite de `factor`.
 pub fn drag_origin(cursor: (i32, i32), grab: (i32, i32), factor: f32) -> (i32, i32) {
@@ -29,6 +46,10 @@ pub fn drag_origin(cursor: (i32, i32), grab: (i32, i32), factor: f32) -> (i32, i
 pub enum Item {
     /// Poignée de déplacement ; double-clic pour replier.
     Logo,
+    /// Réduit la barre à son logo.
+    Collapse,
+    /// Rend à la barre réduite tous ses boutons.
+    Expand,
     /// Outil de dessin ; `None` est le curseur (mode normal).
     Tool(Option<Tool>),
     Color,
@@ -75,7 +96,7 @@ impl Layout {
 /// Groupes d'éléments, séparés par des filets.
 fn groups() -> Vec<Vec<Item>> {
     vec![
-        vec![Item::Logo],
+        vec![Item::Logo, Item::Collapse],
         vec![
             Item::Tool(None),
             Item::Tool(Some(Tool::Arrow)),
@@ -92,11 +113,13 @@ fn groups() -> Vec<Vec<Item>> {
     ]
 }
 
-/// Disposition de la barre, repliée (disque avec le logo) ou dépliée.
+/// Disposition de la barre, réduite (le logo et le bouton pour l'agrandir) ou complète.
+/// Le bouton qui réduit et celui qui agrandit occupent le même emplacement.
 pub fn layout(collapsed: bool) -> Layout {
     let y = (BAR_H - BTN) / 2.0;
     if collapsed {
-        return Layout { w: BAR_H, h: BAR_H, items: vec![(Item::Logo, RectF { x: PAD, y, w: BTN, h: BTN })] };
+        let at = |i: f32| RectF { x: PAD + i * (BTN + GAP), y, w: BTN, h: BTN };
+        return Layout { w: 2.0 * PAD + 2.0 * BTN + GAP, h: BAR_H, items: vec![(Item::Logo, at(0.0)), (Item::Expand, at(1.0))] };
     }
     let mut items = Vec::new();
     let mut x = PAD;
@@ -154,6 +177,8 @@ pub fn tooltip_in(item: Item, bindings: &Bindings, lang: Lang) -> Option<(String
     let fr = lang == Lang::Fr;
     let (name, shortcut) = match item {
         Item::Logo => ("Ekspointer", None),
+        Item::Collapse => (if fr { "Réduire la barre" } else { "Collapse the toolbar" }, None),
+        Item::Expand => (if fr { "Agrandir la barre" } else { "Expand the toolbar" }, None),
         Item::Tool(None) => (if fr { "Curseur" } else { "Cursor" }, key(Action::ExitDraw)),
         Item::Tool(Some(tool)) => (tool_label_in(tool, lang), key(tool_action(tool))),
         Item::Color => (if fr { "Couleur" } else { "Color" }, None),
@@ -227,6 +252,7 @@ mod tests {
             order,
             vec![
                 Item::Logo,
+                Item::Collapse,
                 Item::Color,
                 Item::Width,
                 Item::Halo,
@@ -254,12 +280,55 @@ mod tests {
     }
 
     #[test]
-    fn collapsed_is_a_56_disc() {
+    fn collapsed_bar_keeps_the_logo_and_the_expand_button() {
         let l = layout(true);
-        assert_eq!((l.w, l.h), (56.0, 56.0));
-        assert_eq!(l.items.len(), 1);
-        assert_eq!(l.items[0].0, Item::Logo);
+        assert_eq!((l.w, l.h), (100.0, 56.0));
+        let items: Vec<_> = l.items.iter().map(|(i, _)| *i).collect();
+        assert_eq!(items, vec![Item::Logo, Item::Expand]);
         assert_eq!(l.items[0].1, RectF { x: 8.0, y: 8.0, w: 40.0, h: 40.0 });
+        assert_eq!(l.items[1].1, RectF { x: 52.0, y: 8.0, w: 40.0, h: 40.0 });
+        // Le logo déplace la barre, le bouton se clique.
+        assert!(l.is_handle(Pt::new(28.0, 28.0)));
+        assert!(!l.is_handle(Pt::new(72.0, 28.0)));
+    }
+
+    #[test]
+    fn collapse_button_sits_next_to_the_logo_and_does_not_move() {
+        use crate::i18n::Lang;
+        let open = layout(false);
+        // Juste après le logo, sans filet entre les deux.
+        assert_eq!(open.items[0].0, Item::Logo);
+        assert_eq!(open.items[1].0, Item::Collapse);
+        assert!(open.rect(Item::Expand).is_none());
+        // Réduire puis agrandir se fait sans bouger la souris : même emplacement.
+        assert_eq!(open.rect(Item::Collapse), layout(true).rect(Item::Expand));
+        assert!(!open.is_handle(Pt::new(72.0, 28.0)));
+        let b = Bindings::defaults();
+        assert_eq!(tooltip(Item::Collapse, &b), Some(("Réduire la barre".into(), None)));
+        assert_eq!(tooltip(Item::Expand, &b), Some(("Agrandir la barre".into(), None)));
+        assert_eq!(tooltip_in(Item::Collapse, &b, Lang::En), Some(("Collapse the toolbar".into(), None)));
+        assert_eq!(tooltip_in(Item::Expand, &b, Lang::En), Some(("Expand the toolbar".into(), None)));
+    }
+
+    #[test]
+    fn drag_shrink_is_animated() {
+        // De la taille normale à la demi-taille, progressivement, puis retour.
+        assert_eq!(drag_factor(1.0, DRAG_SHRINK, 0), 1.0);
+        assert_eq!(drag_factor(1.0, DRAG_SHRINK, T_DRAG_MS), DRAG_SHRINK);
+        assert_eq!(drag_factor(1.0, DRAG_SHRINK, T_DRAG_MS * 10), DRAG_SHRINK);
+        let mid = drag_factor(1.0, DRAG_SHRINK, T_DRAG_MS / 2);
+        assert!(mid < 1.0 && mid > DRAG_SHRINK, "{mid}");
+        let mut last = 1.0;
+        for t in (0..=T_DRAG_MS).step_by(10) {
+            let f = drag_factor(1.0, DRAG_SHRINK, t);
+            assert!(f <= last, "la réduction ne revient pas en arrière");
+            last = f;
+        }
+        // Relâchée en cours de réduction, la barre repart de sa taille du moment.
+        assert_eq!(drag_factor(0.7, 1.0, 0), 0.7);
+        assert_eq!(drag_factor(0.7, 1.0, T_DRAG_MS), 1.0);
+        assert!(!drag_settled(1.0, DRAG_SHRINK, T_DRAG_MS - 1));
+        assert!(drag_settled(1.0, DRAG_SHRINK, T_DRAG_MS));
     }
 
     #[test]
@@ -349,7 +418,7 @@ mod tests {
         assert!(!l.is_handle(Pt::new(arrow.x + 20.0, arrow.y + 20.0)));
         assert!(!l.is_handle(Pt::new(l.rect(Item::Settings).unwrap().x + 20.0, 28.0)));
         assert!(!l.is_handle(Pt::new(l.rect(Item::Help).unwrap().x + 20.0, 28.0)));
-        // Repliée, la barre entière est une poignée.
+        // Repliée, le logo reste une poignée.
         assert!(layout(true).is_handle(Pt::new(28.0, 28.0)));
     }
 
@@ -374,7 +443,7 @@ mod tests {
         let b = Bindings::defaults();
         assert_eq!(tooltip(Item::Quit, &b), Some(("Quitter Ekspointer".into(), None)));
         assert_eq!(tooltip_in(Item::Quit, &b, Lang::En), Some(("Quit Ekspointer".into(), None)));
-        // Repliée, la barre ne montre que son logo.
+        // Repliée, la barre ne montre que son logo et le bouton pour l'agrandir.
         assert!(layout(true).rect(Item::Quit).is_none());
     }
 }

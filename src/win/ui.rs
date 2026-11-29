@@ -50,6 +50,19 @@ struct Drag {
     base_scale: f32,
 }
 
+/// Changement de taille animé de la barre : réduction quand on la saisit, retour quand on la relâche.
+struct Resize {
+    from: f32,
+    to: f32,
+    start: u64,
+    /// Point saisi, mesuré à taille normale depuis le coin de la barre.
+    offset: (i32, i32),
+    /// Échelle de la barre à taille normale.
+    base_scale: f32,
+    /// Curseur figé au moment du lâcher ; `None` pendant le déplacement, où la barre le suit.
+    anchor: Option<(i32, i32)>,
+}
+
 /// Position du curseur dans le bureau virtuel, en pixels physiques.
 pub fn cursor() -> (i32, i32) {
     let mut p = POINT::default();
@@ -70,6 +83,9 @@ pub struct Ui {
     pressed: Option<Item>,
     mouse: Option<Pt>,
     drag: Option<Drag>,
+    /// Changement de taille en cours, et facteur de taille actuel (1 hors déplacement).
+    resize: Option<Resize>,
+    factor: f32,
     pop: Option<Pop>,
     pop_hover: Option<usize>,
     tip: Option<(String, Option<String>)>,
@@ -99,6 +115,8 @@ impl Ui {
             pressed: None,
             mouse: None,
             drag: None,
+            resize: None,
+            factor: 1.0,
             pop: None,
             pop_hover: None,
             tip: None,
@@ -127,6 +145,8 @@ impl Ui {
             (((rect.x + (rect.w - w * scale) / 2.0) as i32, (rect.y + 24.0 * scale) as i32), scale)
         });
         self.close_floating();
+        self.resize = None;
+        self.factor = 1.0;
         if self.hidden {
             self.toolbar.pos = pos;
             self.toolbar.size = (w, h);
@@ -270,6 +290,14 @@ impl Ui {
         }
     }
 
+    /// Réduit ou agrandit la barre sans la déplacer : son coin, donc le logo et le bouton,
+    /// reste où il est, même si elle était encore à sa place d'origine, centrée.
+    fn set_collapsed(&mut self, collapsed: bool, out: &mut Vec<UiAction>) {
+        let (x, y) = self.toolbar.pos;
+        out.push(UiAction::Command(UiCommand::SetToolbarPos(x, y)));
+        out.push(UiAction::Command(UiCommand::SetToolbarCollapsed(collapsed)));
+    }
+
     /// Commande déclenchée par un clic sur un élément de la barre.
     fn activate(
         &mut self,
@@ -310,6 +338,8 @@ impl Ui {
                 out.push(UiAction::OpenHelp);
             }
             Item::Quit => out.push(UiAction::Quit),
+            Item::Collapse => self.set_collapsed(true, out),
+            Item::Expand => self.set_collapsed(false, out),
             Item::Logo | Item::Separator => {}
         }
         Ok(())
@@ -333,15 +363,24 @@ impl Ui {
                     let p = self.toolbar.to_dip(p);
                     if let Some(drag) = &mut self.drag {
                         let c = cursor();
-                        let pos = toolbar::drag_origin(c, drag.offset, toolbar::DRAG_SHRINK);
-                        if drag.moved {
-                            self.toolbar.move_to(pos);
-                        } else if (c.0 - drag.start.0).abs() + (c.1 - drag.start.1).abs() > 4 {
-                            // Le déplacement commence : la barre passe à demi-taille sous le curseur.
+                        if !drag.moved && (c.0 - drag.start.0).abs() + (c.1 - drag.start.1).abs() > 4 {
+                            // Le déplacement commence : la barre se réduit de moitié sous le curseur.
                             drag.moved = true;
-                            let size = (self.layout.w, self.layout.h);
-                            let scale = drag.base_scale * toolbar::DRAG_SHRINK;
-                            self.toolbar.place(gfx, pos, size, theme::BAR_H / 2.0, scale)?;
+                            let from = if self.animate { self.factor } else { toolbar::DRAG_SHRINK };
+                            self.resize = Some(Resize {
+                                from,
+                                to: toolbar::DRAG_SHRINK,
+                                start: now,
+                                offset: drag.offset,
+                                base_scale: drag.base_scale,
+                                anchor: None,
+                            });
+                        }
+                        let (moved, offset) = (drag.moved, drag.offset);
+                        if self.resize.is_some() {
+                            self.apply_resize(gfx, now)?;
+                        } else if moved {
+                            self.toolbar.move_to(toolbar::drag_origin(c, offset, self.factor));
                         }
                     } else {
                         self.mouse = Some(p);
@@ -356,7 +395,12 @@ impl Ui {
                     }
                 }
                 PanelEvent::Down(p) => {
+                    // Un retour à la taille normale encore en cours se termine d'un coup.
                     let p = self.toolbar.to_dip(p);
+                    if let Some(r) = &mut self.resize {
+                        r.from = r.to;
+                        self.apply_resize(gfx, now)?;
+                    }
                     self.tip = None;
                     self.tooltip.hide();
                     self.pressed = self.layout.hit(p);
@@ -376,14 +420,14 @@ impl Ui {
                     let p = self.toolbar.to_dip(p);
                     let pressed = self.pressed.take();
                     if let Some(drag) = self.drag.take() {
-                        self.end_drag(gfx, overlays, drag, &mut out)?;
+                        self.end_drag(gfx, overlays, drag, now, &mut out)?;
                     } else if let Some(item) = pressed.filter(|i| self.layout.hit(p) == Some(*i)) {
                         self.activate(gfx, app, overlays, item, now, &mut out)?;
                     }
                 }
                 PanelEvent::DoubleClick(p) => {
                     if self.layout.hit(self.toolbar.to_dip(p)) == Some(Item::Logo) {
-                        out.push(UiAction::Command(UiCommand::SetToolbarCollapsed(!app.cfg.toolbar_collapsed)));
+                        self.set_collapsed(!app.cfg.toolbar_collapsed, &mut out);
                     }
                 }
                 PanelEvent::Wheel(_) => {}
@@ -391,7 +435,7 @@ impl Ui {
                     // La souris a été reprise (autre fenêtre, Alt+Tab) : terminer le glissement là où il est.
                     self.pressed = None;
                     if let Some(drag) = self.drag.take() {
-                        self.end_drag(gfx, overlays, drag, &mut out)?;
+                        self.end_drag(gfx, overlays, drag, now, &mut out)?;
                     }
                 }
             },
@@ -419,25 +463,47 @@ impl Ui {
         Ok(out)
     }
 
-    /// Fin d'un déplacement : la barre reprend sa taille, le point saisi toujours sous le curseur.
-    fn end_drag(&mut self, gfx: &Gfx, overlays: &Overlays, drag: Drag, out: &mut Vec<UiAction>) -> Result<()> {
+    /// Fin d'un déplacement : la barre reprend progressivement sa taille, le point saisi
+    /// toujours sous le curseur.
+    fn end_drag(&mut self, gfx: &Gfx, overlays: &Overlays, drag: Drag, now: u64, out: &mut Vec<UiAction>) -> Result<()> {
         if !drag.moved {
             return Ok(());
         }
-        let (x, y) = toolbar::drag_origin(cursor(), drag.offset, 1.0);
+        let c = cursor();
+        let (x, y) = toolbar::drag_origin(c, drag.offset, 1.0);
         // L'écran d'arrivée peut avoir une autre échelle que celui de départ.
         let center = Pt::new(x as f32 + 28.0, y as f32 + 28.0);
         let scale = overlays.monitor_at(center).map(|(_, s)| s).unwrap_or(drag.base_scale);
-        self.toolbar.place(gfx, (x, y), (self.layout.w, self.layout.h), theme::BAR_H / 2.0, scale)?;
+        let from = if self.animate { self.factor } else { 1.0 };
+        self.resize = Some(Resize { from, to: 1.0, start: now, offset: drag.offset, base_scale: scale, anchor: Some(c) });
+        self.apply_resize(gfx, now)?;
         out.push(UiAction::Command(UiCommand::SetToolbarPos(x, y)));
-        self.dirty = true;
         Ok(())
+    }
+
+    /// Avance le changement de taille de la barre : la redimensionne et la replace pour que
+    /// le point saisi reste sous le curseur.
+    fn apply_resize(&mut self, gfx: &Gfx, now: u64) -> Result<()> {
+        let Some(r) = &self.resize else {
+            return Ok(());
+        };
+        let elapsed = now.saturating_sub(r.start);
+        let factor = toolbar::drag_factor(r.from, r.to, elapsed);
+        let pos = toolbar::drag_origin(r.anchor.unwrap_or_else(cursor), r.offset, factor);
+        let scale = r.base_scale * factor;
+        if toolbar::drag_settled(r.from, r.to, elapsed) {
+            self.resize = None;
+        }
+        self.factor = factor;
+        self.dirty = true;
+        self.toolbar.place(gfx, pos, (self.layout.w, self.layout.h), theme::BAR_H / 2.0, scale)
     }
 
     /// Vrai tant qu'une animation de la barre est en cours.
     pub fn animating(&self, now: u64) -> bool {
-        self.animate
-            && (now < self.pill_start + theme::T_PILL_MS || self.popover.appearing(now) || self.tooltip.appearing(now))
+        self.resize.is_some()
+            || self.animate
+                && (now < self.pill_start + theme::T_PILL_MS || self.popover.appearing(now) || self.tooltip.appearing(now))
     }
 
     /// Suit le réglage « Afficher les animations » de Windows.
@@ -447,6 +513,8 @@ impl Ui {
 
     /// Redessine la barre, le volet et la bulle si nécessaire.
     pub fn draw(&mut self, gfx: &Gfx, app: &App, now: u64) -> Result<()> {
+        // La réduction et le retour avancent même quand la souris ne bouge pas.
+        self.apply_resize(gfx, now)?;
         // La pastille suit l'outil actif : curseur en mode normal, outil courant en mode dessin.
         let active = Item::Tool(if app.draw_mode { Some(app.tool) } else { None });
         if self.pill_item != Some(active) {

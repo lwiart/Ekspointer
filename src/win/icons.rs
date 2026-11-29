@@ -127,6 +127,14 @@ pub fn draw(p: &Painter, item: Item, r: RectF, color: Rgba) {
             g.ring((12.0, 12.0), 8.5, color);
             p.text("?", Family::Mono, 12.0 * g.k(), 700, Align::Center, r, color);
         }
+        Item::Collapse => {
+            g.poly(&[(11.5, 6.5), (6.0, 12.0), (11.5, 17.5)], false);
+            g.poly(&[(18.0, 6.5), (12.5, 12.0), (18.0, 17.5)], false);
+        }
+        Item::Expand => {
+            g.poly(&[(6.0, 6.5), (11.5, 12.0), (6.0, 17.5)], false);
+            g.poly(&[(12.5, 6.5), (18.0, 12.0), (12.5, 17.5)], false);
+        }
         Item::Quit => {
             g.line((6.5, 6.5), (17.5, 17.5));
             g.line((17.5, 6.5), (6.5, 17.5));

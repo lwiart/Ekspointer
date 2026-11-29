@@ -54,13 +54,14 @@ Three effects make the pointer easier to follow. Each one has a button in the to
 
 | Button | What it does | Shortcut |
 |---|---|---|
+| Collapse (double chevron) | Reduces the toolbar to its logo and one button that expands it again | |
 | Keep drawings on screen | Shapes stay until you clear them | `Ctrl+Alt+K` |
 | Clear all | Removes every shape | `Ctrl+Alt+E` |
 | Settings | Opens the settings panel | `Ctrl+Alt+S` |
 | Help | Opens the built-in help page | `Ctrl+Alt+F1` |
 | Cross | Quits Ekspointer | |
 
-Drag the toolbar by its logo or by any gap between buttons. Double-click the logo to collapse it.
+Drag the toolbar by its logo or by any gap between buttons. It shrinks to half its size while you move it and grows back when you release it. Collapsed, it can still be moved by its logo.
 
 ## Settings and help
 
