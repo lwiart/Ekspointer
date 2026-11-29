@@ -587,10 +587,24 @@ fn draw_row(
         (Row::Binding(a), Some((b, message, _))) if a == *b => Some(message.as_str()),
         _ => None,
     };
+    // L'icône du bouton de la barre auquel le réglage se rapporte précède le libellé.
+    let indent = settings::label_indent(row);
+    if let Some(item) = settings::row_icon(row) {
+        super::icons::draw(p, item, settings::icon_rect(r), theme::INK);
+    }
+    // Un raccourci de couleur montre sa pastille.
+    if let Row::Binding(Action::Color(i)) = row {
+        let c = ekspointer::geom::PALETTE[i as usize % ekspointer::geom::PALETTE.len()];
+        let at = settings::icon_rect(r).center();
+        p.fill_circle(at, 7.0, c);
+        p.stroke_ellipse(at, 7.0, 7.0, theme::INK.with_alpha(0.25), 1.0);
+    }
+    let text = RectF { x: r.x + indent, ..r };
     match warning {
-        Some(message) => p.text(message, Family::Body, 12.0, 500, Align::Left, RectF { w: r.w - 112.0, ..r }, WARN),
+        Some(message) => p.text(message, Family::Body, 12.0, 500, Align::Left, RectF { w: r.w - 112.0 - indent, ..text }, WARN),
         None => {
-            p.text(row.label_in(lang), Family::Body, 14.0, 500, Align::Left, RectF { w: label_w.max(120.0) + 80.0, ..r }, theme::INK)
+            let w = label_w.max(120.0) + 80.0 - indent;
+            p.text(row.label_in(lang), Family::Body, 14.0, 500, Align::Left, RectF { w, ..text }, theme::INK)
         }
     }
 

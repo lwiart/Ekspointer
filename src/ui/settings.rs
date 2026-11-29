@@ -2,7 +2,9 @@
 
 use crate::geom::{Pt, RectF};
 use crate::i18n::Lang;
+use crate::shapes::Tool;
 use crate::shortcuts::{Action, Shortcut};
+use crate::ui::toolbar::Item;
 
 /// Largeur du panneau.
 pub const PANEL_W: f32 = 420.0;
@@ -88,6 +90,52 @@ impl Row {
             _ => ROW_H,
         }
     }
+}
+
+/// Largeur réservée à l'icône, à gauche du libellé d'une ligne.
+pub const ICON_COL: f32 = 28.0;
+
+/// Bouton de la barre d'outils auquel une ligne se rapporte : son icône précède le libellé.
+pub fn row_icon(row: Row) -> Option<Item> {
+    Some(match row {
+        Row::Width => Item::Width,
+        Row::HaloSize | Row::HaloFollowsColor => Item::Halo,
+        Row::SpotlightSize => Item::Spotlight,
+        Row::Binding(action) => match action {
+            Action::ClearAll => Item::Clear,
+            Action::ToggleHalo => Item::Halo,
+            Action::ToggleSpotlight => Item::Spotlight,
+            Action::ToggleRipple => Item::Ripple,
+            Action::ToggleTrail => Item::Trail,
+            Action::TogglePin => Item::Pin,
+            Action::OpenSettings => Item::Settings,
+            Action::OpenHelp => Item::Help,
+            Action::ToolArrow => Item::Tool(Some(Tool::Arrow)),
+            Action::ToolRect => Item::Tool(Some(Tool::Rect)),
+            Action::ToolEllipse => Item::Tool(Some(Tool::Ellipse)),
+            Action::ToolFree => Item::Tool(Some(Tool::Free)),
+            Action::ToolHighlighter => Item::Tool(Some(Tool::Highlighter)),
+            Action::ToolNumber => Item::Tool(Some(Tool::Number)),
+            Action::ExitDraw => Item::Tool(None),
+            Action::ToggleDraw | Action::HoldDraw | Action::Color(_) | Action::Undo => return None,
+        },
+        _ => return None,
+    })
+}
+
+/// Retrait du libellé d'une ligne. Les sections Dessin, Pointeur et Raccourcis réservent la
+/// place de l'icône sur toutes leurs lignes, pour que les libellés restent alignés.
+pub fn label_indent(row: Row) -> f32 {
+    match row {
+        Row::Language | Row::Autostart | Row::HideFromCapture | Row::Header(_) | Row::ResetBindings => 0.0,
+        _ => ICON_COL,
+    }
+}
+
+/// Emplacement de l'icône d'une ligne : au bord gauche, centrée verticalement.
+pub fn icon_rect(row: RectF) -> RectF {
+    const SIZE: f32 = 20.0;
+    RectF { x: row.x, y: row.y + (row.h - SIZE) / 2.0, w: SIZE, h: SIZE }
 }
 
 /// Lignes du panneau, dans l'ordre d'affichage.
@@ -466,5 +514,43 @@ mod spotlight_tests {
         assert!(pos(Row::Header("Pointeur")) < pos(Row::SpotlightSize));
         assert!(pos(Row::SpotlightSize) < pos(Row::Header("Raccourcis")));
         assert_eq!((Row::SpotlightSize.label(), Row::SpotlightSize.label_in(Lang::En)), ("Taille du projecteur", "Spotlight size"));
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+    use crate::shapes::Tool;
+    use crate::ui::toolbar::Item;
+
+    #[test]
+    fn settings_show_the_icon_of_their_toolbar_button() {
+        assert_eq!(row_icon(Row::HaloSize), Some(Item::Halo));
+        assert_eq!(row_icon(Row::HaloFollowsColor), Some(Item::Halo));
+        assert_eq!(row_icon(Row::SpotlightSize), Some(Item::Spotlight));
+        assert_eq!(row_icon(Row::Width), Some(Item::Width));
+        assert_eq!(row_icon(Row::Binding(Action::ToggleSpotlight)), Some(Item::Spotlight));
+        assert_eq!(row_icon(Row::Binding(Action::ToolRect)), Some(Item::Tool(Some(Tool::Rect))));
+        assert_eq!(row_icon(Row::Binding(Action::ExitDraw)), Some(Item::Tool(None)));
+        assert_eq!(row_icon(Row::Binding(Action::ClearAll)), Some(Item::Clear));
+        // Sans bouton correspondant dans la barre : pas d'icône.
+        for row in [Row::HoldSeconds, Row::Language, Row::Autostart, Row::Binding(Action::Undo), Row::Binding(Action::Color(3))] {
+            assert_eq!(row_icon(row), None, "{row:?}");
+        }
+    }
+
+    #[test]
+    fn labels_stay_aligned_within_a_section() {
+        // Dessin, Pointeur et Raccourcis réservent la place de l'icône sur toutes leurs lignes.
+        for row in [Row::HoldSeconds, Row::Width, Row::HaloSize, Row::SpotlightSize, Row::Binding(Action::Undo)] {
+            assert_eq!(label_indent(row), ICON_COL, "{row:?}");
+        }
+        for row in [Row::Language, Row::Autostart, Row::HideFromCapture] {
+            assert_eq!(label_indent(row), 0.0, "{row:?}");
+        }
+        let r = RectF { x: 20.0, y: 100.0, w: 380.0, h: 44.0 };
+        let i = icon_rect(r);
+        assert_eq!((i.x, i.w, i.h), (20.0, 20.0, 20.0));
+        assert_eq!(i.y + i.h / 2.0, r.y + r.h / 2.0);
     }
 }

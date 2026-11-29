@@ -377,3 +377,7 @@ But : passer du pointeur au dessin sans aller dans la barre d'outils.
   - L'état allumé n'est pas enregistré : Ekspointer démarre toujours projecteur éteint. Le diamètre du disque (`spotlight_size`, 150 à 600 px logiques, 300 par défaut) se règle dans la section Pointeur des réglages.
   - Le double appui sur Maj peut être pris par un autre logiciel (outil de capture d'écran, éditeur de code) : il faut alors changer l'un des deux raccourcis.
 - **Panneau Réglages** : sa réduction de moitié pendant un déplacement et son retour à la taille normale sont animés en 160 ms, comme pour la barre ; le point saisi reste sous le pointeur.
+
+## 15. Évolutions de la version 0.3.8
+
+- **Icônes dans les réglages** : chaque réglage et chaque raccourci qui se rapporte à un bouton de la barre d'outils est précédé de l'icône de ce bouton (halo, projecteur, épaisseur, outils, onde, traînée, épingle, effacer, réglages, aide ; Échap porte l'icône du curseur). Les raccourcis de couleur montrent la pastille de leur couleur. Les sections Dessin, Pointeur et Raccourcis réservent la place de l'icône sur toutes leurs lignes pour garder les libellés alignés ; la section Général n'a pas d'icône.
