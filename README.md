@@ -8,6 +8,8 @@ Ekspointer highlights your mouse pointer and lets you draw arrows, boxes and oth
 
 **[Download the latest version](https://github.com/lwiart/Ekspointer/releases/latest)** (installer or portable executable, Windows 10 and 11)
 
+![Ekspointer in action: a red halo and a trail follow the pointer, an arrow points at a button, a box frames the price, then everything fades away](docs/screenshots/demo.gif)
+
 ![Ekspointer drawing over the screen: arrows, rectangles, ellipses, freehand strokes, highlighter and numbered steps in ten colors](docs/screenshots/drawing.png)
 
 ## How it works
