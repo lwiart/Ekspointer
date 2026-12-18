@@ -146,3 +146,32 @@ Ekspointer is created by Laurent Wiart, [Eksplodo](https://eksplodo.fr/): traini
 ## License
 
 Ekspointer is released under the [MIT License](LICENSE). The embedded fonts keep their own license, the SIL Open Font License (`assets/fonts/`).
+
+---
+
+<p align="center">
+  <a href="https://eksplodo.fr">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/eksplodo-logo-blanc.svg">
+      <img src="docs/eksplodo-logo-horizontal.png" alt="Eksplodo" height="56">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <strong>Laurent Wiart</strong>, Eksplodo<br>
+  AI, automation and web marketing for small and medium-sized businesses
+</p>
+
+<p align="center">
+  Trainer and consultant, I help small and medium-sized businesses with their digital transformation: automation of
+  business processes (Make, n8n, APIs, webhooks), integration of AI and MCP servers into company tools, and training
+  courses eligible for French OPCO funding.
+</p>
+
+<p align="center">
+  <a href="https://eksplodo.fr">eksplodo.fr</a> ·
+  <a href="https://www.linkedin.com/in/laurentwiart/">LinkedIn</a> ·
+  <a href="https://www.youtube.com/channel/UCXZxPKi3-oAsGrhL7HGgtJA">YouTube</a> ·
+  <a href="https://eksplodo.fr/rdv">Book a meeting</a>
+</p>
